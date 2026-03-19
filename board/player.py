@@ -1,3 +1,6 @@
+from board.game_square import GameSquare
+from board.square_status import SquareStatus
+
 class Player:
 
     def __init__(self, name, field, tokens, games_list=None, review_list=None):
@@ -11,5 +14,26 @@ class Player:
         return {
             "name": self.name,
             "tokens": self.tokens,
-            "field": [[square.save() if hasattr(square, 'save') else square for square in row] for row in self.field]
+            "field": [
+                [square.save() if hasattr(square, 'save') else square for square in row]
+                for row in self.field
+            ]
         }
+
+    @staticmethod
+    def load_from_data(data: dict) -> 'Player':
+        player = Player(data['name'], [], data['tokens'])
+        for row_data in data['field']:
+            row = []
+            for sq in row_data:
+                square = GameSquare(
+                    sq['column'], sq['row'],
+                    sq['name'], sq['description'],
+                )
+                square.status = sq['status']
+                square.mark = sq['mark']
+                square.current_game = sq.get('current_game')
+                square.close_reason = sq.get('close_reason')
+                row.append(square)
+            player.field.append(row)
+        return player

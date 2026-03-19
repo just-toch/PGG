@@ -1,2 +1,12 @@
 from .gsheets import GoogleSheets
-from .game import new_game, load_game
+from .game import (
+    new_game,
+    load_game_local,
+    save_game,
+    activate_square,
+    close_square,
+    reroll_square,
+    roll_games_for_square,
+    check_victory,
+)
+from .db import get_games_for_roll

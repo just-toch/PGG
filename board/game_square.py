@@ -10,6 +10,8 @@ class GameSquare:
         self.description = description
         self.status = SquareStatus.CLOSED
         self.mark = 'x'
+        self.current_game = None
+        self.close_reason = None
 
     def start_position(self):
         self.status = SquareStatus.CLEARED
@@ -33,10 +35,22 @@ class GameSquare:
             self.status = SquareStatus.OPENED
             self.mark = 'o'
 
-    def change_to_cleared(self):
-        if self.status == SquareStatus.OPENED:
-            self.status = SquareStatus.CLEARED
-            self.mark = '!!'
+    def change_to_in_progress(self, game: dict):
+        if self.status not in (SquareStatus.OPENED, SquareStatus.IN_PROGRESS):
+            return False
+        self.status = SquareStatus.IN_PROGRESS
+        self.mark = '~'
+        self.current_game = game
+        self.close_reason = None
+        return True
+
+    def change_to_cleared(self, reason=None):
+        if self.status != SquareStatus.IN_PROGRESS:
+            return False
+        self.status = SquareStatus.CLEARED
+        self.mark = '!!'
+        self.close_reason = reason
+        return True
 
     def save(self):
         return {
