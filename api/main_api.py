@@ -2,17 +2,17 @@
 Точка входа FastAPI.
 
 Запуск локально:
-    uvicorn api.main:app --reload --port 8000
+    uvicorn api.main_api:app --reload --port 8000
 
 Запуск на сервере (через systemd):
-    uvicorn api.main:app --host 0.0.0.0 --port 8000 --workers 1
+    uvicorn api.main_api:app --host 0.0.0.0 --port 8000 --workers 1
 """
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.deps import get_google_sheets
-from api.routes import players, game, stats
+from api.deps_api import get_google_sheets
+from api.routes import players_api, game_api, stats_api
 
 
 @asynccontextmanager
@@ -36,9 +36,9 @@ app.add_middleware(
     allow_headers=['*'],
 )
 
-app.include_router(players.router)
-app.include_router(game.router)
-app.include_router(stats.router)
+app.include_router(players_api.router)
+app.include_router(game_api.router)
+app.include_router(stats_api.router)
 
 
 @app.get('/')

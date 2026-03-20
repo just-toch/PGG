@@ -100,19 +100,21 @@ class GoogleSheets:
         self,
         player_name: str,
         game_name: str,
-        appid: int | None,
-        review: str,
-        status: str,          # CloseReason value: completed / dropped / reroll
+        appid: int | None = None,
+        review: str = '',
+        status: str = '',
     ):
         """
         Записать строку в лист игрока:
           col A — название игры
           col B — текст отзыва
-          col C — статус (completed / dropped / reroll)
-          col D — appid
+          col C — статус (completed / dropped / reroll / '' если in_progress)
+          col D — appid (для генерации ссылки на Steam)
+
+        Если status пустой — игра считается in_progress (C пустая).
+        Если appid нет (пресет) — col D пустая.
         """
         worksheet = self.sh.worksheet(player_name.lower())
-        # Определяем первую пустую строку по колонке A
         values = worksheet.col_values(COL_GAME_NAME)
         next_row = len(values) + 1
         worksheet.update(
@@ -120,22 +122,63 @@ class GoogleSheets:
             [[game_name, review, status, appid or '']],
         )
 
+    def finish_game_record(
+        self,
+        player_name: str,
+        game_name: str,
+        review: str,
+        status: str,
+    ):
+        """
+        Обновить последнюю строку in_progress (col C пустая) для данной игры.
+        Если не нашли — добавляем новую строку как fallback.
+        """
+        worksheet = self.sh.worksheet(player_name.lower())
+        # Читаем A:C — если C пустая gspread обрезает строку до A или B,
+        # поэтому явно проверяем len(row) > 2
+        # Читаем до D чтобы gspread не обрезал строки с пустой C:
+        # при чтении A:C строка ['Hell is Us','','','appid'] → ['Hell is Us'] len=1
+        # при чтении A:D строка возвращается полностью len=4, col C доступна
+        print(f'[finish_game_record] ищем: player={player_name!r} game={game_name!r} -> status={status!r}')
+        all_rows = worksheet.get('A1:D999')
+        print(f'[finish_game_record] всего строк: {len(all_rows)}')
+        target_row = None
+        for i, row in enumerate(all_rows, 1):
+            name_cell   = row[0].strip() if len(row) > 0 else ''
+            status_cell = row[2].strip() if len(row) > 2 else ''
+            print(f'[finish_game_record]   строка {i}: name={name_cell!r} status={status_cell!r} len={len(row)}')
+            if name_cell == game_name and status_cell == '':
+                target_row = i
+
+        print(f'[finish_game_record] target_row={target_row}')
+        if target_row:
+            worksheet.update(
+                f'B{target_row}:C{target_row}',
+                [[review, status]],
+            )
+            print(f'[finish_game_record] обновили строку {target_row}')
+        else:
+            print(f'[finish_game_record] FALLBACK — добавляем новую строку')
+            self.add_game_record(player_name, game_name, None, review, status)
+
     def get_player_records(self, player_name: str) -> list[dict]:
         """
-        Вернуть все записи игрока как список словарей:
+        Вернуть все записи игрока:
           [{game_name, review, status, appid}, ...]
+        Если status пустой — игра in_progress.
         """
         try:
             worksheet = self.sh.worksheet(player_name.lower())
             rows = worksheet.get('A1:D999')
             return [
                 {
-                    'game_name': row[0] if len(row) > 0 else '',
-                    'review':    row[1] if len(row) > 1 else '',
-                    'status':    row[2] if len(row) > 2 else '',
-                    'appid':     int(row[3]) if len(row) > 3 and row[3] else None,
+                    'game_name': row[0].strip() if len(row) > 0 else '',
+                    'review':    row[1].strip() if len(row) > 1 else '',
+                    'status':    row[2].strip() if len(row) > 2 else '',
+                    'appid':     int(row[3]) if len(row) > 3 and row[3].strip() else None,
                 }
                 for row in rows
+                if len(row) > 0 and row[0].strip()
             ]
         except gspread.WorksheetNotFound:
             return []
@@ -159,6 +202,17 @@ class GoogleSheets:
     # ──────────────────────────────────────────────
     # Условия клеток (кэш при старте)
     # ──────────────────────────────────────────────
+
+    def get_square_info(self, index: int) -> dict:
+        """
+        Вернуть название (col A) и условие (col B) клетки по индексу.
+        """
+        names      = self.get_column('games', 1)
+        conditions = self.get_column('games', 2)
+        return {
+            'name':      names[index]      if 0 <= index < len(names)      else '',
+            'condition': conditions[index] if 0 <= index < len(conditions) else '',
+        }
 
     def get_conditions(self) -> list[str]:
         """

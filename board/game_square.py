@@ -10,8 +10,8 @@ class GameSquare:
         self.description = description
         self.status = SquareStatus.CLOSED
         self.mark = 'x'
-        self.current_game = None
-        self.close_reason = None
+        self.current_game = None   # dict с полями игры пока клетка IN_PROGRESS
+        self.close_reason = None   # CloseReason последнего закрытия
 
     def start_position(self):
         self.status = SquareStatus.CLEARED
@@ -36,6 +36,10 @@ class GameSquare:
             self.mark = 'o'
 
     def change_to_in_progress(self, game: dict):
+        """
+        Активировать клетку: зафиксировать выбранную игру.
+        Допустимо из OPENED или при рероле из IN_PROGRESS.
+        """
         if self.status not in (SquareStatus.OPENED, SquareStatus.IN_PROGRESS):
             return False
         self.status = SquareStatus.IN_PROGRESS
@@ -45,6 +49,10 @@ class GameSquare:
         return True
 
     def change_to_cleared(self, reason=None):
+        """
+        Закрыть клетку (пройдена или брошена).
+        reason — CloseReason.COMPLETED или CloseReason.DROPPED.
+        """
         if self.status != SquareStatus.IN_PROGRESS:
             return False
         self.status = SquareStatus.CLEARED
@@ -59,5 +67,7 @@ class GameSquare:
             'name': self.name,
             'description': self.description,
             'status': self.status,
-            'mark': self.mark
+            'mark': self.mark,
+            'current_game': self.current_game,
+            'close_reason': self.close_reason,
         }

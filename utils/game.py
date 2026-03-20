@@ -100,28 +100,52 @@ def roll_games_for_square(square: GameSquare, google_sheets, limit: int = 16) ->
 # Активация клетки (opened → in_progress)
 # ──────────────────────────────────────────────────────────────────────────────
 
+def get_in_progress_square(player: Player):
+    """Вернуть клетку IN_PROGRESS если она есть, иначе None."""
+    for row in player.field:
+        for sq in row:
+            if sq.status == SquareStatus.IN_PROGRESS:
+                return sq
+    return None
+
+
 def activate_square(
     player: Player,
     row: int,
     col: int,
     game: dict,
     google_sheets,
-) -> bool:
+) -> tuple[bool, str]:
     """
-    Перевести клетку в статус IN_PROGRESS с выбранной игрой.
-    Токен уже потрачен на этапе open (available → opened).
-    В Google Sheets ничего не пишет — запись происходит только при close_square.
-    Возвращает True при успехе.
+    Перевести клетку в IN_PROGRESS с выбранной игрой.
+    Токен уже потрачен на этапе open.
+    Сразу пишет запись в Sheets с пустым статусом (= in_progress).
+    Возвращает (success, error_message).
     """
+    # Нельзя активировать если уже есть активная клетка
+    active = get_in_progress_square(player)
+    if active and not (active.row == row and active.column == col):
+        return False, f'Уже есть активная игра: {active.current_game.get("name", "?") if active.current_game else "?"} [{active.row},{active.column}]. Сначала дропни или заверши её.'
+
     square = player.field[row][col]
     if not square.change_to_in_progress(game):
-        return False
+        return False, f'Нельзя активировать клетку со статусом {square.status}'
+
+
+    google_sheets.add_game_record(
+        player_name=player.name,
+        game_name=game.get('name', ''),
+        appid=game.get('appid'),
+        review='',
+        status='',   # пустой статус = in_progress
+    )
+
     save_game(player, google_sheets)
-    return True
+    return True, ''
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Реролл (техническая причина)
+# Реролл — меняет игру, старую помечает как reroll
 # ──────────────────────────────────────────────────────────────────────────────
 
 def reroll_square(
@@ -132,30 +156,75 @@ def reroll_square(
     google_sheets,
 ) -> bool:
     """
-    Заменить текущую игру в клетке IN_PROGRESS на новую без траты токенов.
-    Старая игра записывается в статистику со статусом REROLL.
-    В Google Sheets ничего не пишет — финальная запись будет при close_square.
+    Заменить текущую игру на новую.
+    Закрывает старую запись как reroll, добавляет новую с пустым статусом.
     """
     square = player.field[row][col]
     if square.status != SquareStatus.IN_PROGRESS:
         return False
 
     old_game = square.current_game or {}
-    google_sheets.add_game_record(
+
+    google_sheets.finish_game_record(
         player_name=player.name,
         game_name=old_game.get('name', ''),
-        appid=old_game.get('appid'),
         review='',
-        status=str(CloseReason.REROLL),
+        status='reroll',
     )
 
     square.change_to_in_progress(new_game_dict)
+
+    google_sheets.add_game_record(
+        player_name=player.name,
+        game_name=new_game_dict.get('name', ''),
+        appid=new_game_dict.get('appid'),
+        review='',
+        status='',
+    )
+
     save_game(player, google_sheets)
     return True
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Закрытие клетки
+# Дроп — игра не пошла, клетка возвращается в opened
+# ──────────────────────────────────────────────────────────────────────────────
+
+def drop_square(
+    player: Player,
+    row: int,
+    col: int,
+    review: str,
+    google_sheets,
+) -> bool:
+    """
+    Дропнуть игру: записать dropped в Sheets,
+    вернуть клетку в статус OPENED (можно роллить снова без траты токена).
+    """
+    square = player.field[row][col]
+    if square.status != SquareStatus.IN_PROGRESS:
+        return False
+
+    game = square.current_game or {}
+
+    google_sheets.finish_game_record(
+        player_name=player.name,
+        game_name=game.get('name', ''),
+        review=review,
+        status='dropped',
+    )
+
+    square.status = SquareStatus.OPENED
+    square.mark = 'o'
+    square.current_game = None
+    square.close_reason = None
+
+    save_game(player, google_sheets)
+    return True
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Закрытие клетки (completed)
 # ──────────────────────────────────────────────────────────────────────────────
 
 def close_square(
@@ -167,13 +236,8 @@ def close_square(
     google_sheets,
 ) -> bool:
     """
-    Закрыть клетку с причиной и отзывом.
-
-    - COMPLETED: клетка становится CLEARED, игрок получает +3 токена.
-    - DROPPED:   клетка становится CLEARED (без бонуса токенов).
-    - REROLL:    не вызывать эту функцию — использовать reroll_square().
-
-    Финальная запись отзыва записывается в Google Sheets.
+    Закрыть клетку как пройденную: клетка CLEARED, +3 токена.
+    Обновляет запись in_progress в Sheets.
     """
     square = player.field[row][col]
     if square.status != SquareStatus.IN_PROGRESS:
@@ -187,11 +251,9 @@ def close_square(
     if reason == CloseReason.COMPLETED:
         player.tokens += 3
 
-    # Обновляем последнюю запись в статистике: заменяем временный статус
-    google_sheets.add_game_record(
+    google_sheets.finish_game_record(
         player_name=player.name,
         game_name=game.get('name', ''),
-        appid=game.get('appid'),
         review=review,
         status=str(reason),
     )

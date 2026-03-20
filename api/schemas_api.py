@@ -95,7 +95,7 @@ class RollRequest(BaseModel):
 class GameRecord(BaseModel):
     game_name: str
     review: str
-    status: str                         # completed / dropped / reroll
+    status: str       # completed / dropped / reroll / '' (in_progress)
     appid: int | None
 
 class PlayerStats(BaseModel):
@@ -104,5 +104,6 @@ class PlayerStats(BaseModel):
     completed: int
     dropped: int
     rerolled: int
+    in_progress: list[str]      # названия игр сейчас в процессе
     records: list[GameRecord]
     field: list[list[SquareOut]] | None

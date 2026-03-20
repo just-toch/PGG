@@ -2,8 +2,8 @@
 Роуты игроков: список, смена активного игрока, новая игра / продолжить.
 """
 from fastapi import APIRouter, Depends, HTTPException
-from api.deps import get_google_sheets
-from api.schemas import PlayerOut, NewGameRequest, SquareOut
+from api.deps_api import get_google_sheets
+from api.schemas_api import PlayerOut, NewGameRequest, SquareOut
 from utils.gsheets import GoogleSheets
 from utils.game import new_game, check_victory
 from board.square_status import SquareStatus
