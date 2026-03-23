@@ -76,6 +76,7 @@ class RerollRequest(BaseModel):
     row: int
     col: int
     new_game: dict
+    review: str = ''
 
 class CloseRequest(BaseModel):
     row: int
@@ -95,8 +96,9 @@ class RollRequest(BaseModel):
 class GameRecord(BaseModel):
     game_name: str
     review: str
-    status: str       # completed / dropped / reroll / '' (in_progress)
+    status: str        # completed / dropped / reroll / '' (in_progress)
     appid: int | None
+    square_key: str = ''  # "row,col"
 
 class PlayerStats(BaseModel):
     name: str

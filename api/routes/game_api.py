@@ -61,6 +61,34 @@ def square_info(
     return SquareInfoResponse(**info)
 
 
+@router.get('/{player_name}/all_square_info')
+def all_square_info(
+    player_name: str,
+    gs: GoogleSheets = Depends(get_google_sheets),
+) -> list:
+    """
+    Вернуть название и условие для всех клеток поля одним запросом.
+    Ответ: [{row, col, name, condition}, ...]
+    """
+    _ready(gs)
+    player = _load_player_or_404(player_name, gs)
+    all_info = gs.get_all_square_info()
+    result = []
+    for ri, row in enumerate(player.field):
+        for ci, sq in enumerate(row):
+            try:
+                idx = int(sq.description)
+                info = all_info[idx] if idx < len(all_info) else {'name':'','condition':''}
+            except (TypeError, ValueError):
+                info = {'name':'','condition':''}
+            result.append({
+                'row': ri, 'col': ci,
+                'name': info.get('name',''),
+                'condition': info.get('condition',''),
+            })
+    return result
+
+
 @router.post('/{player_name}/open')
 def open_square(player_name: str, body: RollRequest, gs: GoogleSheets = Depends(get_google_sheets)) -> PlayerOut:
     """Открыть клетку (available → opened), потратить токен."""
@@ -125,7 +153,7 @@ def reroll(player_name: str, body: RerollRequest, gs: GoogleSheets = Depends(get
     _ready(gs)
     player = _load_player_or_404(player_name, gs)
 
-    ok = reroll_square(player, body.row, body.col, body.new_game, gs)
+    ok = reroll_square(player, body.row, body.col, body.new_game, gs, review=body.review)
     if not ok:
         sq = player.field[body.row][body.col]
         raise HTTPException(400, f'Нельзя сделать реролл для клетки со статусом {sq.status}')
@@ -143,6 +171,20 @@ def drop(player_name: str, body: DropRequest, gs: GoogleSheets = Depends(get_goo
         sq = player.field[body.row][body.col]
         raise HTTPException(400, f'Нельзя дропнуть клетку со статусом {sq.status}')
     return _player_to_out(player, gs)
+
+
+@router.get('/{player_name}/square_history')
+def square_history(
+    player_name: str,
+    row: int,
+    col: int,
+    gs: GoogleSheets = Depends(get_google_sheets),
+) -> list:
+    """История игр для конкретной клетки (по square_key)."""
+    _ready(gs)
+    key = f'{row},{col}'
+    records = gs.get_player_records(player_name)
+    return [r for r in records if r.get('square_key') == key]
 
 
 @router.post('/{player_name}/close')

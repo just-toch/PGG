@@ -138,6 +138,7 @@ def activate_square(
         appid=game.get('appid'),
         review='',
         status='',   # пустой статус = in_progress
+        square_key=f'{row},{col}',
     )
 
     save_game(player, google_sheets)
@@ -154,6 +155,7 @@ def reroll_square(
     col: int,
     new_game_dict: dict,
     google_sheets,
+    review: str = '',
 ) -> bool:
     """
     Заменить текущую игру на новую.
@@ -168,7 +170,7 @@ def reroll_square(
     google_sheets.finish_game_record(
         player_name=player.name,
         game_name=old_game.get('name', ''),
-        review='',
+        review=review,
         status='reroll',
     )
 
@@ -180,6 +182,7 @@ def reroll_square(
         appid=new_game_dict.get('appid'),
         review='',
         status='',
+        square_key=f'{row},{col}',
     )
 
     save_game(player, google_sheets)
