@@ -1,9 +1,9 @@
 import json
-from pathlib import Path
 from random import randrange
 
-from board import GameSquare, Player, CloseReason
-from board.square_status import SquareStatus
+from board import GameSquare, Player
+from board.square_status import SquareStatus, CloseReason
+from utils import player_db
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -13,11 +13,10 @@ from board.square_status import SquareStatus
 def generate_game_field(game_field: list, google_sheets) -> list:
     """
     Заполнить поле 5×5 случайными клетками из листа 'games'.
-    name и description клетки хранят индекс строки в листе 'games'
-    (используется для получения условия ролла).
+    name и description клетки хранят индекс строки в листе 'games'.
     """
-    names = google_sheets.get_column('games', 1)
-    indexes = list(range(len(names)))
+    count = google_sheets.get_names_count()
+    indexes = list(range(count))
     for row in range(5):
         rows = []
         for column in range(5):
@@ -33,7 +32,6 @@ def generate_game_field(game_field: list, google_sheets) -> list:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def open_squares(square: GameSquare, player: Player):
-    """Сделать соседние клетки доступными после открытия данной."""
     coords = square.coordinates()
     r, c = int(coords[0]), int(coords[1])
     for i in range(max(0, r - 1), min(5, r + 2)):
@@ -45,17 +43,13 @@ def open_squares(square: GameSquare, player: Player):
 # Сохранение / загрузка
 # ──────────────────────────────────────────────────────────────────────────────
 
-def save_game(player: Player, google_sheets):
-    data = player.save()
-    filename = Path(f'savegame_{player.name.lower()}.json')
-    filename.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
-    google_sheets.save_to_cloud(player.name.lower(), data)
+def save_game(player: Player, _gs=None):
+    """Сохранить состояние игрока в SQLite. Параметр _gs оставлен для совместимости."""
+    player_db.save_player(player)
 
 
-def load_game_local(savegame_index: int, files: list) -> Player | None:
-    """Загрузить из локального JSON-файла (для CLI)."""
-    data = json.loads(Path(files[savegame_index]).read_text(encoding='utf-8'))
-    return Player.load_from_data(data)
+def load_game(name: str) -> Player | None:
+    return player_db.load_player(name)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -63,11 +57,12 @@ def load_game_local(savegame_index: int, files: list) -> Player | None:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def new_game(player_name: str, google_sheets) -> Player:
-    player = Player(player_name, [], 3)
+    player = Player(player_name.lower(), [], 3)
     generate_game_field(player.field, google_sheets)
     player.field[2][2].start_position()
     open_squares(player.field[2][2], player)
-    save_game(player, google_sheets)
+    player_db.create_player(player_name)
+    save_game(player)
     return player
 
 
@@ -76,10 +71,6 @@ def new_game(player_name: str, google_sheets) -> Player:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def roll_games_for_square(square: GameSquare, google_sheets, limit: int = 16) -> list[dict]:
-    """
-    Получить список случайных игр из SQLite по условию клетки.
-    Условие берётся из Google Sheets по индексу клетки (square.description).
-    """
     from utils.db import get_games_for_roll
     import json
 
@@ -97,11 +88,10 @@ def roll_games_for_square(square: GameSquare, google_sheets, limit: int = 16) ->
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Активация клетки (opened → in_progress)
+# Активная клетка
 # ──────────────────────────────────────────────────────────────────────────────
 
 def get_in_progress_square(player: Player):
-    """Вернуть клетку IN_PROGRESS если она есть, иначе None."""
     for row in player.field:
         for sq in row:
             if sq.status == SquareStatus.IN_PROGRESS:
@@ -109,74 +99,47 @@ def get_in_progress_square(player: Player):
     return None
 
 
-def activate_square(
-    player: Player,
-    row: int,
-    col: int,
-    game: dict,
-    google_sheets,
-) -> tuple[bool, str]:
-    """
-    Перевести клетку в IN_PROGRESS с выбранной игрой.
-    Токен уже потрачен на этапе open.
-    Сразу пишет запись в Sheets с пустым статусом (= in_progress).
-    Возвращает (success, error_message).
-    """
-    # Нельзя активировать если уже есть активная клетка
+# ──────────────────────────────────────────────────────────────────────────────
+# Активация клетки (opened → in_progress)
+# ──────────────────────────────────────────────────────────────────────────────
+
+def activate_square(player: Player, row: int, col: int, game: dict, _gs=None) -> tuple[bool, str]:
     active = get_in_progress_square(player)
     if active and not (active.row == row and active.column == col):
-        return False, f'Уже есть активная игра: {active.current_game.get("name", "?") if active.current_game else "?"} [{active.row},{active.column}]. Сначала дропни или заверши её.'
+        name = active.current_game.get('name', '?') if active.current_game else '?'
+        return False, f'Уже есть активная игра: {name} [{active.row},{active.column}]. Сначала дропни или заверши её.'
 
     square = player.field[row][col]
     if not square.change_to_in_progress(game):
         return False, f'Нельзя активировать клетку со статусом {square.status}'
 
-
-    google_sheets.add_game_record(
+    player_db.add_record(
         player_name=player.name,
         game_name=game.get('name', ''),
         appid=game.get('appid'),
         review='',
-        status='',   # пустой статус = in_progress
+        status='',
         square_key=f'{row},{col}',
     )
-
-    save_game(player, google_sheets)
+    save_game(player)
     return True, ''
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Реролл — меняет игру, старую помечает как reroll
+# Реролл
 # ──────────────────────────────────────────────────────────────────────────────
 
-def reroll_square(
-    player: Player,
-    row: int,
-    col: int,
-    new_game_dict: dict,
-    google_sheets,
-    review: str = '',
-) -> bool:
-    """
-    Заменить текущую игру на новую.
-    Закрывает старую запись как reroll, добавляет новую с пустым статусом.
-    """
+def reroll_square(player: Player, row: int, col: int, new_game_dict: dict, _gs=None, review: str = '') -> bool:
     square = player.field[row][col]
     if square.status != SquareStatus.IN_PROGRESS:
         return False
 
     old_game = square.current_game or {}
-
-    google_sheets.finish_game_record(
-        player_name=player.name,
-        game_name=old_game.get('name', ''),
-        review=review,
-        status='reroll',
-    )
+    player_db.finish_record(player.name, old_game.get('name', ''), review, 'reroll')
 
     square.change_to_in_progress(new_game_dict)
 
-    google_sheets.add_game_record(
+    player_db.add_record(
         player_name=player.name,
         game_name=new_game_dict.get('name', ''),
         appid=new_game_dict.get('appid'),
@@ -184,45 +147,29 @@ def reroll_square(
         status='',
         square_key=f'{row},{col}',
     )
-
-    save_game(player, google_sheets)
+    save_game(player)
     return True
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Дроп — игра не пошла, клетка возвращается в opened
+# Дроп
 # ──────────────────────────────────────────────────────────────────────────────
 
-def drop_square(
-    player: Player,
-    row: int,
-    col: int,
-    review: str,
-    google_sheets,
-) -> bool:
-    """
-    Дропнуть игру: записать dropped в Sheets,
-    вернуть клетку в статус OPENED (можно роллить снова без траты токена).
-    """
+def drop_square(player: Player, row: int, col: int, review: str, _gs=None) -> bool:
     square = player.field[row][col]
     if square.status != SquareStatus.IN_PROGRESS:
         return False
 
     game = square.current_game or {}
+    player_db.finish_record(player.name, game.get('name', ''), review, 'dropped')
 
-    google_sheets.finish_game_record(
-        player_name=player.name,
-        game_name=game.get('name', ''),
-        review=review,
-        status='dropped',
-    )
-
-    square.status = SquareStatus.OPENED
-    square.mark = 'o'
+    square.status = SquareStatus.DROPPED
+    square.mark = 'x'
     square.current_game = None
-    square.close_reason = None
+    square.close_reason = CloseReason.DROPPED
+    player.tokens += 3
 
-    save_game(player, google_sheets)
+    save_game(player)
     return True
 
 
@@ -230,38 +177,20 @@ def drop_square(
 # Закрытие клетки (completed)
 # ──────────────────────────────────────────────────────────────────────────────
 
-def close_square(
-    player: Player,
-    row: int,
-    col: int,
-    reason: CloseReason,
-    review: str,
-    google_sheets,
-) -> bool:
-    """
-    Закрыть клетку как пройденную: клетка CLEARED, +3 токена.
-    Обновляет запись in_progress в Sheets.
-    """
+def close_square(player: Player, row: int, col: int, reason: CloseReason, review: str, _gs=None) -> bool:
     square = player.field[row][col]
     if square.status != SquareStatus.IN_PROGRESS:
         return False
 
     game = square.current_game or {}
-
     if not square.change_to_cleared(reason):
         return False
 
     if reason == CloseReason.COMPLETED:
         player.tokens += 3
 
-    google_sheets.finish_game_record(
-        player_name=player.name,
-        game_name=game.get('name', ''),
-        review=review,
-        status=str(reason),
-    )
-
-    save_game(player, google_sheets)
+    player_db.finish_record(player.name, game.get('name', ''), review, str(reason))
+    save_game(player)
     return True
 
 
@@ -270,7 +199,6 @@ def close_square(
 # ──────────────────────────────────────────────────────────────────────────────
 
 def check_victory(player: Player) -> bool:
-    """Победа — линия из 5 CLEARED клеток (строка, столбец или диагональ)."""
     cleared = lambda r, c: player.field[r][c].status == SquareStatus.CLEARED
 
     for row in range(5):

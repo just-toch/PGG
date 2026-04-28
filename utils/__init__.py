@@ -2,7 +2,7 @@ from .gsheets import GoogleSheets
 from .game import (
     get_in_progress_square,
     new_game,
-    load_game_local,
+    load_game,
     save_game,
     activate_square,
     close_square,

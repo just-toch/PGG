@@ -13,25 +13,27 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.deps_api import get_google_sheets
 from api.routes import players_api, game_api, stats_api
+from utils.player_db import init_db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Инициализируем Google Sheets при старте — подключение идёт в фоне
+    # SQLite — создаём таблицы если нет
+    init_db()
+    # Google Sheets — подключение идёт в фоне (только лист 'games')
     get_google_sheets()
     yield
 
 
 app = FastAPI(
     title='PGG API',
-    version='1.0.0',
+    version='2.0.0',
     lifespan=lifespan,
 )
 
-# CORS — разрешаем фронтенду обращаться к API
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=['*'],   # на проде заменить на конкретный домен
+    allow_origins=['*'],
     allow_methods=['*'],
     allow_headers=['*'],
 )

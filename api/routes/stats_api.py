@@ -5,19 +5,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from api.deps_api import get_google_sheets
 from api.schemas_api import PlayerStats, GameRecord, SquareOut
 from utils.gsheets import GoogleSheets
+from utils import player_db
 
 router = APIRouter(prefix='/stats', tags=['stats'])
 
 
-def _build_stats(name: str, gs: GoogleSheets) -> PlayerStats:
-    records_raw = gs.get_player_records(name)
-    player      = gs.load_game_from_cloud(name)
-    records     = [GameRecord(**r) for r in records_raw]
+def _build_stats_from_data(name: str, records_raw: list, player) -> PlayerStats:
+    records = [GameRecord(**r) for r in records_raw]
 
     completed   = sum(1 for r in records if r.status == 'completed')
     dropped     = sum(1 for r in records if r.status == 'dropped')
     rerolled    = sum(1 for r in records if r.status == 'reroll')
-    # Текущие игры — строки с пустым статусом
     in_progress = [r.game_name for r in records if r.status == '']
 
     field_out = None
@@ -56,13 +54,16 @@ def _build_stats(name: str, gs: GoogleSheets) -> PlayerStats:
 def all_stats(gs: GoogleSheets = Depends(get_google_sheets)) -> list[PlayerStats]:
     if not gs.is_ready():
         raise HTTPException(503, 'Google Sheets ещё не подключён')
-    return [_build_stats(name, gs) for name in gs.get_player_names()]
+    all_data = player_db.get_all_players_stats()
+    return [_build_stats_from_data(e['name'], e['records'], e['player']) for e in all_data]
 
 
 @router.get('/{player_name}')
 def player_stats(player_name: str, gs: GoogleSheets = Depends(get_google_sheets)) -> PlayerStats:
     if not gs.is_ready():
         raise HTTPException(503, 'Google Sheets ещё не подключён')
-    if player_name not in gs.get_player_names():
+    if not player_db.player_exists(player_name):
         raise HTTPException(404, f'Игрок {player_name!r} не найден')
-    return _build_stats(player_name, gs)
+    records = player_db.get_records(player_name)
+    player  = player_db.load_player(player_name)
+    return _build_stats_from_data(player_name, records, player)
