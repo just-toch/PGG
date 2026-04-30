@@ -2,7 +2,6 @@
 Модуль работы с SQLite БД игр.
 
 Теги хранятся на русском языке (Steam ru-локаль).
-hltb_main пока не заполнен — фильтры по нему мягкие (IS NULL OR подходит).
 
 Типы roll_config:
   auto           — фильтры: tags (AND), tags_or (OR), genres, год, оценка, цена, hltb
@@ -11,6 +10,14 @@ hltb_main пока не заполнен — фильтры по нему мяг
   developer_roll — рандомный разработчик из списка → его игры из БД
   publisher_roll — рандомный издатель → его игры из БД (+ доп. фильтры)
   multi          — несколько независимых роллов
+
+Логика выборки:
+  - Кандидатов берётся limit * 3 штук через ORDER BY RANDOM()
+  - Затем _bad_luck_protection перемешивает их так, чтобы ≥ ⌊N/3⌋ игр
+    имели review_percent >= 80 (при наличии таких кандидатов)
+  - hltb_max — строгий фильтр (NULL не проходит)
+  - hltb_min — мягкий (NULL проходит, данные могут отсутствовать)
+  - release_year IS NOT NULL — обязательное условие во всех авто-роллах
 """
 
 import json
@@ -363,7 +370,42 @@ def get_connection() -> sqlite3.Connection:
 # Главная точка входа
 # ──────────────────────────────────────────────────────────────────────────────
 
-def get_games_for_roll(roll_config: dict | str, limit: int = 16) -> dict:
+_WHEEL_SIZE = 16  # итоговое количество игр на колесе
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Защита от неудач — перемешивание на бэке
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _bad_luck_protection(games: list[dict]) -> list[dict]:
+    """
+    Перемешивает список так, чтобы «хорошие» игры (review_percent >= 80)
+    были распределены равномерно по колесу, а не скучились в одном месте.
+    Возвращает ровно _WHEEL_SIZE игр (или меньше если не хватает).
+    """
+    # Обрезаем до нужного размера уже здесь
+    pool = games[:_WHEEL_SIZE * 3]  # берём с запасом для перемешивания
+
+    good = [g for g in pool if g.get('review_percent') and g['review_percent'] >= 80]
+    rest = [g for g in pool if not (g.get('review_percent') and g['review_percent'] >= 80)]
+
+    random.shuffle(good)
+    random.shuffle(rest)
+
+    n = min(len(pool), _WHEEL_SIZE)
+    if not good:
+        return (rest)[:n]
+
+    # Гарантируем минимум треть хороших
+    min_good = max(1, n // 3)
+    picked_good = good[:min_good]
+    filler = (good[min_good:] + rest)[:n - min_good]
+
+    combined = picked_good + filler
+    random.shuffle(combined)  # финальное перемешивание чтобы хорошие не стояли блоком
+    return combined[:n]
+
+
+def get_games_for_roll(roll_config: dict | str, limit: int = _WHEEL_SIZE) -> dict:
     """
     Принимает roll_config (dict или JSON-строку).
     Возвращает:
@@ -385,7 +427,7 @@ def get_games_for_roll(roll_config: dict | str, limit: int = 16) -> dict:
     t = roll_config.get('type', 'auto')
 
     if t == 'auto':
-        return {'type': 'auto', 'rolls': [_make_roll(games=_roll_auto(roll_config, limit))]}
+        return {'type': 'auto', 'rolls': [_make_roll(games=_bad_luck_protection(_roll_auto(roll_config, limit * 3)))]}
 
     if t == 'preset':
         return _handle_preset(roll_config)
@@ -395,13 +437,13 @@ def get_games_for_roll(roll_config: dict | str, limit: int = 16) -> dict:
         available = [d for d in devs_raw if DEVELOPER_ALIASES.get(d.lower(), d) is not None]
         dev_raw = random.choice(available or devs_raw)
         dev_db  = DEVELOPER_ALIASES.get(dev_raw.lower(), dev_raw)
-        games   = _roll_by_developer(dev_db, limit) if dev_db else []
+        games   = _bad_luck_protection(_roll_by_developer(dev_db, limit * 3)) if dev_db else []
         return {'type': 'developer_roll', 'rolls': [_make_roll(games=games, note=f'Разработчик: {dev_raw}')]}
 
     if t == 'publisher_roll':
         pub   = random.choice(roll_config['publishers'])
         extra = {k: v for k, v in roll_config.items() if k not in ('type', 'publishers')}
-        return {'type': 'publisher_roll', 'rolls': [_make_roll(games=_roll_by_publisher(pub, extra, limit), note=f'Издатель: {pub}')]}
+        return {'type': 'publisher_roll', 'rolls': [_make_roll(games=_bad_luck_protection(_roll_by_publisher(pub, extra, limit * 3)), note=f'Издатель: {pub}')]}
 
     if t == 'multi':
         sub_rolls = roll_config.get('rolls', [{}])
@@ -410,7 +452,7 @@ def get_games_for_roll(roll_config: dict | str, limit: int = 16) -> dict:
         rolls = []
         for i in range(count):
             tmpl  = sub_rolls[min(i, len(sub_rolls) - 1)]
-            rolls.append(_make_roll(games=_roll_auto(tmpl, limit), note=note if i == 0 else None))
+            rolls.append(_make_roll(games=_bad_luck_protection(_roll_auto(tmpl, limit * 3)), note=note if i == 0 else None))
         return {'type': 'multi', 'rolls': rolls}
 
     return {'type': t, 'rolls': [_make_roll()]}
@@ -444,7 +486,7 @@ def _handle_preset(cfg: dict) -> dict:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _roll_auto(cfg: dict, limit: int) -> list[dict]:
-    wheres: list[str] = []
+    wheres: list[str] = ['g.release_year IS NOT NULL']
     params: list = []
 
     # tags — AND (все теги обязательны)
@@ -475,12 +517,14 @@ def _roll_auto(cfg: dict, limit: int) -> list[dict]:
         )
         params.append(genre.lower())
 
-    # hltb — мягкий: NULL проходит (данные ещё не заполнены)
+    # hltb_min — мягкий: NULL проходит (данные могут отсутствовать)
     if cfg.get('hltb_min') is not None:
         wheres.append('(g.hltb_main IS NULL OR g.hltb_main >= ?)')
         params.append(cfg['hltb_min'])
+
+    # hltb_max — строгий: NULL не проходит (нельзя гарантировать что игра укладывается)
     if cfg.get('hltb_max') is not None:
-        wheres.append('(g.hltb_main IS NULL OR g.hltb_main <= ?)')
+        wheres.append('(g.hltb_main IS NOT NULL AND g.hltb_main <= ?)')
         params.append(cfg['hltb_max'])
 
     # год
@@ -507,12 +551,12 @@ def _roll_auto(cfg: dict, limit: int) -> list[dict]:
         wheres.append('(g.price_usd IS NULL OR g.price_usd <= ?)')
         params.append(cfg['price_max'])
 
-    where_clause = ('WHERE ' + ' AND '.join(wheres)) if wheres else ''
+    where_clause = 'WHERE ' + ' AND '.join(wheres)
     sql = f'''
         SELECT g.appid, g.name, g.price_usd, g.short_description,
                g.header_image, g.release_year, g.release_month, g.release_day,
                g.total_reviews, g.review_percent,
-               g.hltb_main, g.hltb_extra, g.hltb_completion
+               g.hltb_id, g.hltb_main, g.hltb_extra, g.hltb_completion
         FROM games g {where_clause}
         ORDER BY RANDOM() LIMIT ?
     '''
@@ -529,9 +573,10 @@ def _roll_by_developer(developer: str, limit: int) -> list[dict]:
         SELECT g.appid, g.name, g.price_usd, g.short_description,
                g.header_image, g.release_year, g.release_month, g.release_day,
                g.total_reviews, g.review_percent,
-               g.hltb_main, g.hltb_extra, g.hltb_completion
+               g.hltb_id, g.hltb_main, g.hltb_extra, g.hltb_completion
         FROM games g
-        WHERE EXISTS (
+        WHERE g.release_year IS NOT NULL
+          AND EXISTS (
             SELECT 1 FROM developers_games dg
             JOIN developers_dict dd ON dd.id=dg.developer_id
             WHERE dg.appid=g.appid AND dd.name=?
@@ -543,13 +588,14 @@ def _roll_by_developer(developer: str, limit: int) -> list[dict]:
 
 def _roll_by_publisher(publisher: str, extra: dict, limit: int) -> list[dict]:
     wheres = [
+        'g.release_year IS NOT NULL',
         'EXISTS (SELECT 1 FROM publishers_games pg'
         ' JOIN publishers_dict pd ON pd.id=pg.publisher_id'
         ' WHERE pg.appid=g.appid AND pd.name=?)'
     ]
     params: list = [publisher]
     if extra.get('hltb_max') is not None:
-        wheres.append('(g.hltb_main IS NULL OR g.hltb_main <= ?)')
+        wheres.append('(g.hltb_main IS NOT NULL AND g.hltb_main <= ?)')
         params.append(extra['hltb_max'])
     if extra.get('hltb_min') is not None:
         wheres.append('(g.hltb_main IS NULL OR g.hltb_main >= ?)')
@@ -561,7 +607,7 @@ def _roll_by_publisher(publisher: str, extra: dict, limit: int) -> list[dict]:
         SELECT g.appid, g.name, g.price_usd, g.short_description,
                g.header_image, g.release_year, g.release_month, g.release_day,
                g.total_reviews, g.review_percent,
-               g.hltb_main, g.hltb_extra, g.hltb_completion
+               g.hltb_id, g.hltb_main, g.hltb_extra, g.hltb_completion
         FROM games g WHERE {' AND '.join(wheres)}
         ORDER BY RANDOM() LIMIT ?
     '''

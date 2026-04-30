@@ -8,10 +8,12 @@ from api.routes.players_api import _player_to_out
 from utils.gsheets import GoogleSheets
 from utils.game import activate_square, reroll_square, close_square, drop_square, check_victory, save_game, open_squares, load_game
 from utils import player_db
-from utils.db import get_games_for_roll
+from utils.db import get_games_for_roll, get_all_tags
 from board.square_status import CloseReason, SquareStatus
 from pydantic import BaseModel
 import json
+import sqlite3
+from pathlib import Path
 
 router = APIRouter(prefix='/game', tags=['game'])
 
@@ -25,6 +27,41 @@ class SquareInfoResponse(BaseModel):
     name: str
     condition: str
 
+class FreeRollRequest(BaseModel):
+    roll_config: dict
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Статические роуты (должны быть ДО /{player_name}, иначе FastAPI их съедает)
+# ──────────────────────────────────────────────────────────────────────────────
+
+@router.get('/meta/tags')
+def meta_tags() -> list[str]:
+    """Все теги из БД (на русском языке)."""
+    return get_all_tags()
+
+
+@router.get('/meta/genres')
+def meta_genres() -> list[str]:
+    """Все жанры из БД (на английском языке)."""
+    db_path = Path(__file__).parent.parent / 'games.db'
+    try:
+        with sqlite3.connect(db_path) as conn:
+            rows = conn.execute('SELECT name FROM genres_dict ORDER BY name').fetchall()
+        return [r[0] for r in rows]
+    except Exception as e:
+        print(f'[meta_genres] Ошибка: {e}')
+        return []
+
+
+@router.post('/free_roll')
+def free_roll(body: FreeRollRequest) -> RollResult:
+    """Ролл без привязки к игроку — для FreeWheelScreen."""
+    result = get_games_for_roll(body.roll_config)
+    return RollResult(**result)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 
 def _load_player_or_404(player_name: str):
     player = load_game(player_name)
@@ -121,7 +158,7 @@ def roll(player_name: str, body: RollRequest, gs: GoogleSheets = Depends(get_goo
     except json.JSONDecodeError:
         raise HTTPException(500, 'Некорректный формат roll_config в Google Sheets')
 
-    result = get_games_for_roll(roll_config, limit=16)
+    result = get_games_for_roll(roll_config)
     return RollResult(**result)
 
 
