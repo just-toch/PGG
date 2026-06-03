@@ -31,6 +31,7 @@ def _build_stats_from_data(name: str, records_raw: list, player) -> PlayerStats:
                     column=sq.column,
                     name=sq.name,
                     description=sq.description,
+                    difficulty=getattr(sq, 'difficulty', 'hard'),
                     status=str(sq.status),
                     mark=sq.mark,
                     current_game=sq.current_game,

@@ -14,7 +14,6 @@ import threading
 from pathlib import Path
 
 from board import Player, GameSquare
-from board.square_status import SquareStatus, CloseReason
 
 DB_PATH = Path(__file__).parent.parent / 'pgg_players.db'
 
@@ -105,7 +104,7 @@ def load_player(name: str) -> Player | None:
     for row_data in field_data:
         r = []
         for sq in row_data:
-            square = GameSquare(sq['column'], sq['row'], sq['name'], sq['description'])
+            square = GameSquare(sq['column'], sq['row'], sq['name'], sq['description'], difficulty=sq.get('difficulty', 'hard'))
             square.status = sq['status']
             square.mark = sq['mark']
             square.current_game = sq.get('current_game')
@@ -159,7 +158,7 @@ def finish_record(player_name: str, game_name: str, review: str, status: str):
 
 def get_records(player_name: str) -> list[dict]:
     rows = _conn().execute(
-        'SELECT game_name, review, status, appid, square_key FROM records WHERE player_name=? ORDER BY id',
+        'SELECT id, game_name, review, status, appid, square_key FROM records WHERE player_name=? ORDER BY id',
         (player_name.lower(),)
     ).fetchall()
     return [dict(r) for r in rows]
@@ -167,7 +166,7 @@ def get_records(player_name: str) -> list[dict]:
 
 def get_records_by_square(player_name: str, square_key: str) -> list[dict]:
     rows = _conn().execute(
-        'SELECT game_name, review, status, appid, square_key FROM records WHERE player_name=? AND square_key=? ORDER BY id',
+        'SELECT id, game_name, review, status, appid, square_key FROM records WHERE player_name=? AND square_key=? ORDER BY id',
         (player_name.lower(), square_key)
     ).fetchall()
     return [dict(r) for r in rows]
@@ -191,7 +190,7 @@ def get_all_players_stats() -> list[dict]:
     names = [r['name'] for r in players_rows]
     placeholders = ','.join('?' * len(names))
     records_rows = _conn().execute(
-        f'SELECT player_name, game_name, review, status, appid, square_key FROM records WHERE player_name IN ({placeholders}) ORDER BY id',
+        f'SELECT id, player_name, game_name, review, status, appid, square_key FROM records WHERE player_name IN ({placeholders}) ORDER BY id',
         names
     ).fetchall()
 
@@ -210,7 +209,7 @@ def get_all_players_stats() -> list[dict]:
             for row_data in field_data:
                 r = []
                 for sq in row_data:
-                    square = GameSquare(sq['column'], sq['row'], sq['name'], sq['description'])
+                    square = GameSquare(sq['column'], sq['row'], sq['name'], sq['description'], difficulty=sq.get('difficulty', 'hard'))
                     square.status = sq['status']
                     square.mark = sq['mark']
                     square.current_game = sq.get('current_game')

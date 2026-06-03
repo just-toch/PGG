@@ -22,6 +22,7 @@ def _player_to_out(player) -> PlayerOut:
                 column=sq.column,
                 name=sq.name,
                 description=sq.description,
+                difficulty=getattr(sq, 'difficulty', 'hard'),
                 status=str(sq.status),
                 mark=sq.mark,
                 current_game=sq.current_game,
@@ -54,11 +55,16 @@ def start_or_continue(
     if not name:
         raise HTTPException(400, 'Имя игрока не может быть пустым')
 
-    if player_db.player_exists(name):
+    is_new = not player_db.player_exists(name)
+
+    if is_new:
+        player = new_game(name, gs)
+    else:
         player = load_game(name)
         if player is None:
             player = new_game(name, gs)
-    else:
-        player = new_game(name, gs)
+            is_new = True
 
-    return _player_to_out(player)
+    out = _player_to_out(player)
+    out.is_new = is_new
+    return out

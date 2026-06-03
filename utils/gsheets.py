@@ -6,9 +6,9 @@ gsheets.py — только лист 'games' (клетки поля).
   col A — название клетки
   col B — человекочитаемое условие
   col C — JSON roll_config
+  col D — сложность: easy / medium / hard / start
 """
 
-from queue import Queue
 from threading import Thread
 
 import gspread
@@ -19,6 +19,7 @@ class GoogleSheets:
         self._names_cache: list[str] | None = None
         self._human_conditions_cache: list[str] | None = None
         self._conditions_cache: list[str] | None = None
+        self._difficulties_cache: list[str] | None = None
         self.gc = None
         self.sh = None
         print('Начинаю авторизацию Google Sheets')
@@ -33,6 +34,7 @@ class GoogleSheets:
             self.get_conditions()
             self._get_names()
             self._get_human_conditions()
+            self._get_difficulties()
             print('Google Sheets: авторизация завершена, данные загружены')
         Thread(target=_thread, daemon=True).start()
 
@@ -62,6 +64,21 @@ class GoogleSheets:
         if self._conditions_cache is None:
             self._conditions_cache = self._get_col(3)
         return self._conditions_cache
+
+    def _get_difficulties(self) -> list[str]:
+        if self._difficulties_cache is None:
+            raw = self._get_col(4)
+            names = self._get_names()
+            # Выравниваем по длине колонки A — если D короче, добиваем 'hard'
+            normalized = [
+                v.strip().lower() if v.strip() else 'hard'
+                for v in raw
+            ]
+            # Дополняем до длины колонки A
+            while len(normalized) < len(names):
+                normalized.append('hard')
+            self._difficulties_cache = normalized
+        return self._difficulties_cache
 
     # ──────────────────────────────────────────────
     # Публичный API
@@ -95,12 +112,27 @@ class GoogleSheets:
     def get_names_count(self) -> int:
         return len(self._get_names())
 
+    def get_indexes_by_difficulty(self) -> dict[str, list[int]]:
+        """
+        Вернуть словарь {difficulty: [indexes]}.
+        Ключи: 'easy', 'medium', 'hard', 'start'.
+        Индексы соответствуют строкам листа 'games'.
+        """
+        difficulties = self._get_difficulties()
+        result: dict[str, list[int]] = {'easy': [], 'medium': [], 'hard': [], 'start': []}
+        for i, d in enumerate(difficulties):
+            bucket = d if d in result else 'hard'
+            result[bucket].append(i)
+        return result
+
     def reload_games(self):
         """Принудительно перечитать лист 'games' из Sheets (если изменили вручную)."""
         self._names_cache = None
         self._human_conditions_cache = None
         self._conditions_cache = None
+        self._difficulties_cache = None
         self._get_names()
         self._get_human_conditions()
         self.get_conditions()
+        self._get_difficulties()
         print('Google Sheets: данные листа games перезагружены')
