@@ -400,3 +400,20 @@ def check_victory(player: Player) -> bool:
     if all(cleared(i, SIZE - 1 - i) for i in range(SIZE)):
         return True
     return False
+
+def count_bingo(player: Player) -> int:
+    """Количество закрытых линий бинго (строки + столбцы + диагонали)."""
+    cleared = lambda r, c: player.field[r][c].status == SquareStatus.CLEARED
+
+    count = 0
+    for row in range(SIZE):
+        if all(cleared(row, col) for col in range(SIZE)):
+            count += 1
+    for col in range(SIZE):
+        if all(cleared(row, col) for row in range(SIZE)):
+            count += 1
+    if all(cleared(i, i) for i in range(SIZE)):
+        count += 1
+    if all(cleared(i, SIZE - 1 - i) for i in range(SIZE)):
+        count += 1
+    return count

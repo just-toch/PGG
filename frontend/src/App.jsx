@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 const API = "http://127.0.0.1:8000";
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
-const AUTH_PASSWORD = "pgg2025"; // ← сменить пароль здесь
+const AUTH_PASSWORD = "pgg2026"; // ← сменить пароль здесь
 const AUTH_KEY      = "pgg_authed";
 
 // ─── Themes ───────────────────────────────────────────────────────────────────
@@ -1261,7 +1261,7 @@ function WinnerCard({winner, onConfirm, onReroll, onRerollDev, devLabel, isPeek,
             {rerolling ? "Загружаем новый список…" : "↺ Крутить ещё раз"}
           </Btn>
         )}
-        {hasSpun && (
+        {hasSpun && onReroll && (
           <Btn onClick={onReroll} color="ghost" style={{width:"100%",padding:"0.65rem",opacity:onRerollDev?0.5:1}}
             disabled={rerolling}>
             {rerolling ? "Загружаем новый список…" : onRerollDev ? `↺ Без смены ${devLabel || "разработчика"}` : "↺ Крутить ещё раз"}
@@ -1585,6 +1585,8 @@ function FiltersModal({
   wheelSize, setWheelSize,
   // Состояние
   filterTab, setFilterTab, activeFilterCount, clearAllFilters,
+  // JSON-вкладка
+  buildConfig, onApplyJson,
 }) {
   const BORDER = "1px solid var(--border)";
 
@@ -1598,6 +1600,34 @@ function FiltersModal({
   const [exTagSearch, setExTagSearch] = useState("");
   const devTimerRef = useRef(null);
   const pubTimerRef = useRef(null);
+
+  // ── JSON-вкладка: вставленный текст + статус применения ─────────────────
+  const [jsonInput,   setJsonInput]   = useState("");
+  const [jsonStatus,  setJsonStatus]  = useState(null); // {ok:bool, msg:string} | null
+  const [jsonCopied,  setJsonCopied]  = useState(false);
+
+  const currentConfigStr = filterTab === "json" && buildConfig
+    ? JSON.stringify(buildConfig(), null, 2)
+    : "";
+
+  function handleCopyConfig() {
+    if (!currentConfigStr) return;
+    navigator.clipboard?.writeText(currentConfigStr).then(() => {
+      setJsonCopied(true);
+      setTimeout(() => setJsonCopied(false), 1500);
+    }).catch(() => {});
+  }
+
+  function handleApplyJson() {
+    if (!jsonInput.trim()) { setJsonStatus({ok:false, msg:"Вставь JSON в поле выше"}); return; }
+    try {
+      const parsed = JSON.parse(jsonInput);
+      onApplyJson?.(parsed);
+      setJsonStatus({ok:true, msg:"Фильтры обновлены из JSON"});
+    } catch (e) {
+      setJsonStatus({ok:false, msg:"Невалидный JSON: " + e.message});
+    }
+  }
 
   useEffect(() => {
     clearTimeout(devTimerRef.current);
@@ -1663,6 +1693,7 @@ function FiltersModal({
     {id:"langs", label:"Языки"},
     {id:"devpub",label:"Авторы"},
     {id:"extra", label:"Прочее"},
+    {id:"json",  label:"JSON"},
   ];
   return (
     <div onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}
@@ -1940,6 +1971,56 @@ function FiltersModal({
               <Tog label="Чистый рандом"             hint="Отключает защиту от неудач"             checked={pureRandom}    onChange={()=>setPureRandom(v=>!v)}/>
             </div>
           )}
+
+          {filterTab==="json" && (
+            <div style={{display:"flex",flexDirection:"column",gap:"1.2rem"}}>
+              <div>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:"0.45rem"}}>
+                  <FL>Текущий roll_config</FL>
+                  <button onClick={handleCopyConfig}
+                    style={{background:"none",border:"1px solid var(--border2)",borderRadius:"var(--radius)",
+                      padding:"0.2rem 0.6rem",fontSize:"0.68rem",color:jsonCopied?"var(--green)":"var(--text2)",
+                      cursor:"pointer",fontFamily:"var(--font-mono)",transition:"all .15s"}}>
+                    {jsonCopied?"✓ Скопировано":"⧉ Копировать"}
+                  </button>
+                </div>
+                <textarea readOnly value={currentConfigStr} rows={10}
+                  style={{width:"100%",padding:"0.65rem 0.8rem",background:"var(--bg2)",
+                    border:"1px solid var(--border2)",borderRadius:"var(--radius)",color:"var(--text2)",
+                    fontFamily:"var(--font-mono)",fontSize:"0.74rem",lineHeight:1.6,resize:"vertical",outline:"none"}}/>
+                <div style={{fontSize:"0.6rem",color:"var(--text3)",marginTop:"0.3rem",fontFamily:"var(--font-mono)"}}>
+                  Обновляется в реальном времени по текущим фильтрам
+                </div>
+              </div>
+
+              <div style={{borderTop:"1px solid var(--border)",paddingTop:"1rem"}}>
+                <FL>Вставить свой JSON</FL>
+                <textarea value={jsonInput} onChange={e=>{setJsonInput(e.target.value);setJsonStatus(null);}}
+                  rows={10} placeholder='{ "type": "auto", "tags": ["Шутер от первого лица"], "review_min": 70 }'
+                  style={{width:"100%",padding:"0.65rem 0.8rem",background:"var(--bg2)",
+                    border:`1px solid ${jsonStatus&&!jsonStatus.ok?"var(--accent2)":"var(--border2)"}`,
+                    borderRadius:"var(--radius)",color:"var(--text)",
+                    fontFamily:"var(--font-mono)",fontSize:"0.74rem",lineHeight:1.6,resize:"vertical",outline:"none"}}
+                  onFocus={e=>{if(!(jsonStatus&&!jsonStatus.ok))e.target.style.borderColor="var(--accent)";}}
+                  onBlur={e=>{if(!(jsonStatus&&!jsonStatus.ok))e.target.style.borderColor="var(--border2)";}}/>
+                <div style={{display:"flex",alignItems:"center",gap:"0.75rem",marginTop:"0.5rem"}}>
+                  <Btn onClick={handleApplyJson} color="ghostBlue" style={{padding:"0.55rem 1.1rem"}}>
+                    ↻ Применить JSON к фильтрам
+                  </Btn>
+                  {jsonStatus && (
+                    <span style={{fontFamily:"var(--font-mono)",fontSize:"0.68rem",
+                      color:jsonStatus.ok?"var(--green)":"var(--accent2)"}}>
+                      {jsonStatus.ok?"✓ ":"✕ "}{jsonStatus.msg}
+                    </span>
+                  )}
+                </div>
+                <div style={{fontSize:"0.6rem",color:"var(--text3)",marginTop:"0.5rem",fontFamily:"var(--font-mono)",lineHeight:1.6}}>
+                  Применённый JSON заменит все текущие фильтры (теги, жанры, диапазоны и т.д.).
+                  Нажми «Применить и перемешать» внизу чтобы запустить ролл с новыми фильтрами.
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Подвал */}
@@ -2087,6 +2168,53 @@ function FreeWheelScreen({onBack, dark, theme, setTheme, settings, updateSetting
     if (pureRandom)          cfg.pure_random       = true;
     cfg.limit = wheelSize;
     return cfg;
+  }
+
+  // ── Применить вставленный JSON к фильтрам (обратное к buildConfig) ──────
+  function applyConfigToFilters(cfg) {
+    if (!cfg || typeof cfg !== "object") return;
+
+    setSelTags(Array.isArray(cfg.tags) ? cfg.tags : []);
+    setSelTagsOr(Array.isArray(cfg.tags_or) ? cfg.tags_or : []);
+    setSelGenres(Array.isArray(cfg.genres) ? cfg.genres : []);
+    setSelGenresOr(Array.isArray(cfg.genres_or) ? cfg.genres_or : []);
+
+    setYearFrom({
+      y: cfg.year_min  != null ? String(cfg.year_min)  : "",
+      m: cfg.month_min != null ? String(cfg.month_min) : "",
+      d: cfg.day_min   != null ? String(cfg.day_min)   : "",
+    });
+    setYearTo({
+      y: cfg.year_max  != null ? String(cfg.year_max)  : "",
+      m: cfg.month_max != null ? String(cfg.month_max) : "",
+      d: cfg.day_max   != null ? String(cfg.day_max)   : "",
+    });
+
+    setReviewMin(cfg.review_min != null ? String(cfg.review_min) : "");
+    setReviewMax(cfg.review_max != null ? String(cfg.review_max) : "");
+    setHltbMin(cfg.hltb_min != null ? String(cfg.hltb_min) : "");
+    setHltbMax(cfg.hltb_max != null ? String(cfg.hltb_max) : "");
+    setPriceMin(cfg.price_min != null ? String(cfg.price_min) : "");
+    setPriceMax(cfg.price_max != null ? String(cfg.price_max) : "");
+
+    setSelLanguages(Array.isArray(cfg.languages) ? cfg.languages : []);
+    setFilterJunkLangs(!!cfg.max_language_count);
+
+    if (Array.isArray(cfg.developers)) setSelDevs(cfg.developers);
+    else if (cfg.developer) setSelDevs([cfg.developer]);
+    else setSelDevs([]);
+    setSelPub(cfg.publisher || "");
+
+    setExcludeTags(Array.isArray(cfg.exclude_tags) ? cfg.exclude_tags : []);
+    setReviewsMin(cfg.total_reviews_min != null ? String(cfg.total_reviews_min) : "");
+    setReviewsMax(cfg.total_reviews_max != null ? String(cfg.total_reviews_max) : "");
+
+    setRequireHltb(!!cfg.require_hltb);
+    setRequireReview(!!cfg.require_review);
+    setExcludeFree(!!cfg.exclude_free);
+    setPureRandom(!!cfg.pure_random);
+
+    if (cfg.limit != null) setWheelSize(Math.max(4, Math.min(32, parseInt(cfg.limit))));
   }
 
   // Запускает фоновый prefetch следующего списка (во время кручения колеса)
@@ -2358,6 +2486,8 @@ function FreeWheelScreen({onBack, dark, theme, setTheme, settings, updateSetting
           filterTab={filterTab} setFilterTab={setFilterTab}
           activeFilterCount={activeFilterCount}
           clearAllFilters={clearAllFilters}
+          buildConfig={buildConfig}
+          onApplyJson={applyConfigToFilters}
         />
       )}
     </div>
@@ -2921,7 +3051,9 @@ function GameBoard({player:init, onBack, dark, theme, setTheme, settings, update
                         </div>
                       ) : <div style={{fontFamily:"var(--font-mono)",fontSize:"0.75rem",color:"var(--text3)",animation:"softPulse 1.5s ease infinite"}}>загрузка…</div>}
                     </div>
-                    <Btn onClick={()=>handleRoll()} disabled={loading} style={{width:"100%"}}>▶ Роллить</Btn>
+                    <Btn onClick={()=>handleRoll()} disabled={loading} style={{width:"100%"}}>
+                      {sq.difficulty === "start" ? "🎮 Выбрать игру" : "▶ Роллить"}
+                    </Btn>
                   </div>
                 )}
                 {sq.status==="in_progress"&&(
@@ -2933,7 +3065,16 @@ function GameBoard({player:init, onBack, dark, theme, setTheme, settings, update
                              const coverUrl = g.header_image || (g.appid ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.appid}/header.jpg` : null);
                              return coverUrl ? <img src={coverUrl} alt="" referrerPolicy="no-referrer" style={{width:"100%",aspectRatio:"460/215",objectFit:"cover",borderRadius:"6px",marginBottom:"0.6rem",display:"block"}} onError={e=>e.target.style.display="none"}/> : null;
                         })()}
-                        <div style={{fontFamily:"var(--font-head)",fontSize:"0.95rem",fontWeight:600,lineHeight:1.3}}>{sq.current_game.name}</div>
+                        <div style={{display:"flex",alignItems:"center",gap:"0.5rem",flexWrap:"wrap"}}>
+                          <div style={{fontFamily:"var(--font-head)",fontSize:"0.95rem",fontWeight:600,lineHeight:1.3}}>{sq.current_game.name}</div>
+                          {sq.current_game.appid && (
+                            <a href={`https://store.steampowered.com/app/${sq.current_game.appid}`}
+                              target="_blank" rel="noreferrer"
+                              style={{opacity:0.5,fontSize:"0.85rem",textDecoration:"none",transition:"opacity .15s",flexShrink:0}}
+                              onMouseEnter={e=>e.currentTarget.style.opacity="1"}
+                              onMouseLeave={e=>e.currentTarget.style.opacity="0.5"}>🔗</a>
+                          )}
+                        </div>
                         <div style={{display:"flex",gap:"0.5rem",marginTop:"0.45rem",flexWrap:"wrap",alignItems:"center"}}>
                           <DifficultyBadge difficulty={sq.difficulty}/>
                           {sq.current_game.review_percent&&<span style={{fontFamily:"var(--font-mono)",fontSize:"0.68rem",color:"var(--green)"}}>★ {sq.current_game.review_percent}%</span>}
@@ -3017,7 +3158,6 @@ function ChoiceScreen({items, onActivate, onBack, loading, error, dark, theme, s
   const [hovered,  setHovered]  = useState(null);
   const SW = theme === "synthwave";
   const isDark = dark;
-
   const PANEL_W     = "360px";
   const cardBg      = SW ? "rgba(8,0,28,0.92)"    : (isDark ? "#1e2838" : "#faf7f2");
   const borderBase  = SW ? "rgba(160,0,255,0.28)"  : (isDark ? "#2a3848" : "#d8cfc0");
@@ -3188,8 +3328,8 @@ function WheelScreen({result, selected, player, onActivate, onBack, isRerollPick
 
   // Двухэтапный флоу для developer_roll / publisher_roll
   // Все вычисления защищены от result=null через ?.
-  const hasPreWheel = !!(result?.pre_wheel && result.pre_wheel.length > 1);
-  const [stage, setStage]             = useState(hasPreWheel ? 'pre' : 'games');
+  const [stage, setStage] = useState('games');
+  const hasPreWheel = !!(result?.pre_wheel && result.pre_wheel.length > 0);
   const [preWinner, setPreWinner]     = useState(null);
   const [preSpinning, setPreSpinning] = useState(false);
   const [loadingGames, setLoadingGames] = useState(false);
@@ -3207,20 +3347,15 @@ function WheelScreen({result, selected, player, onActivate, onBack, isRerollPick
   const currentRoll = result?.rolls?.[rollIdx];
   const [items, setItems] = useState(() => result ? rollToItems(result.rolls[rollIdx]) : []);
 
-  // Когда result появляется (был null → стал объектом) — загружаем items и устанавливаем stage
+   // Когда result появляется (был null → стал объектом) — загружаем items
   useEffect(() => {
     if (!result) return;
-    const preWheel = !!(result.pre_wheel && result.pre_wheel.length > 1);
-    setStage(preWheel ? 'pre' : 'games');
+    const hasPre = !!(result.pre_wheel && result.pre_wheel.length > 0);
+    setStage(hasPre ? 'pre' : 'games');
     setItems(rollToItems(result.rolls[rollIdx]));
     setWinner(null);
     setPeekedItem(null);
     setActiveIdx(null);
-    // Для type=date — сохраняем выбранную дату
-    if (result.type === 'date' && result.selected) {
-      const [d, m] = result.selected.split('.').map(Number);
-      if (d && m) setSelectedDate({day: d, month: m});
-    }
   }, [result]);
 
   // Запрашиваем игры для выбранного победителя первого колеса
@@ -3252,13 +3387,30 @@ function WheelScreen({result, selected, player, onActivate, onBack, isRerollPick
     setActiveIdx(null);
   }, [rollIdx]);
 
-  // При «Крутить ещё раз» — используем prefetch если уже готов, иначе прямой запрос
+  // При «Крутить ещё раз» — сначала пробуем prefetch, иначе прямой запрос
   async function handleReroll() {
     setWinner(null);
     setPeekedItem(null);
     setActiveIdx(null);
     setRerolling(true);
-    prefetchRef.current = null; // сбрасываем prefetch — он тоже без даты
+
+    // Для type=date prefetch не делается (дата известна, но нужно её передать),
+    // поэтому сразу идём в прямой запрос. Для остальных — пробуем prefetch.
+    const savedPrefetch = (!selectedDate) ? prefetchRef.current : null;
+    prefetchRef.current = null;
+
+    if (savedPrefetch) {
+      try {
+        const prefetched = await savedPrefetch;
+        if (prefetched && prefetched.length > 0) {
+          setItems(prefetched);
+          setCurrentNote(null);
+          setRerolling(false);
+          return; // мгновенно — список уже готов
+        }
+      } catch {}
+    }
+
     // Fallback: прямой запрос
     if (player && selected) {
       try {
@@ -3273,9 +3425,6 @@ function WheelScreen({result, selected, player, onActivate, onBack, isRerollPick
         // Бэкенд просит выбрать дату заново (дата не была сохранена)
         if (newResult.type === 'date' && newResult.rolls.length === 0) {
           setRerolling(false);
-          // Показываем DatePickModal через onFetchNewRoll-колбэк не можем,
-          // поэтому используем локальный стейт — сигнализируем через setSelectedDate(null)
-          // и флаг datePicking
           setDatePicking(true);
           return;
         }
@@ -3655,20 +3804,24 @@ function WheelScreen({result, selected, player, onActivate, onBack, isRerollPick
         borderLeft:BORDER,background:SW?"rgba(5,0,20,0.82)":"var(--card)",overflow:"hidden",
         backdropFilter:SW?"blur(12px)":"none",zIndex:1}}>
         <div style={{flex:1,overflowY:"auto",padding:"1rem"}}>
-          {displayItem ? (
+          {displayItem ? (() => {
+            const isChoiceType = result.type === "choice" || result.type === "preset_list";
+            return (
             <WinnerCard
               winner={displayItem}
               isPeek={isCurrentlyPeeking || (!winner && !!peekedItem)}
               onConfirm={winner ? () => onActivate(winner) : null}
-              onReroll={handleReroll}
-              onRerollDev={(result.type === 'developer_roll' || result.type === 'publisher_roll') && hasPreWheel
+              onReroll={isChoiceType ? null : handleReroll}
+              onRerollDev={isChoiceType ? null : ((result.type === 'developer_roll' || result.type === 'publisher_roll') && hasPreWheel
                 ? () => { setStage('pre'); setWinner(null); setPeekedItem(null); setActiveIdx(null); setPreWinner(null); setPreSpinning(false); prefetchRef.current = null; }
-                : null}
+                : null)}
               devLabel={result.type === 'publisher_roll' ? 'издателя' : 'разработчика'}
               rerolling={rerolling}
               onBackToWinner={isCurrentlyPeeking ? () => setPeekedItem(null) : null}
               hasSpun={hasSpun}/>
-          ) : items.length > 0 && winner === null ? (
+            );
+          })() : null}
+          {!displayItem && items.length > 0 && winner === null ? (
             <div style={{padding:"1rem",fontFamily:SW?"'Share Tech Mono',monospace":"var(--font-mono)",fontSize:"0.7rem",color:SW?"#9040cc":"var(--text3)",lineHeight:1.65}}>
               {spinning
                 ? <span style={{animation:"softPulse 0.8s ease infinite",display:"inline-block",color:SW?"#e040fb":"var(--accent)"}}>Выбираем…</span>
@@ -3699,10 +3852,72 @@ function WheelScreen({result, selected, player, onActivate, onBack, isRerollPick
 }
 
 // ─── StatsScreen ──────────────────────────────────────────────────────────────
+// ─── ActivityFeed — общая лента событий всех игроков ─────────────────────────
+function ActivityFeed({stats}) {
+  const sIcon  = s=>s==="completed"?"✓":s==="dropped"?"✗":s===""?"▶":"↺";
+  const sColor = s=>s==="completed"?"var(--green)":s==="dropped"?"var(--accent2)":s===""?"var(--accent)":"var(--amber)";
+  const sBg    = s=>s==="completed"?"var(--green-bg)":s==="dropped"?"var(--red-bg)":s===""?"var(--blue-bg)":"var(--amber-bg)";
+
+  function formatTime(ts) {
+    if (!ts) return "";
+    const iso = ts.includes("T") ? ts : ts.replace(" ", "T") + "Z";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return ts;
+    return d.toLocaleString("ru-RU", {day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  }
+
+  const events = stats
+    .flatMap(p => (p.records||[]).map(r => ({...r, player: p.name})))
+    .sort((a,b) => {
+      const ta = a.updated_at || a.created_at || "";
+      const tb = b.updated_at || b.created_at || "";
+      if (ta !== tb) return tb.localeCompare(ta);
+      return (b.id||0) - (a.id||0);
+    });
+
+  if (events.length === 0) return <div style={{color:"var(--text3)",fontSize:"0.85rem"}}>Пока нет событий</div>;
+
+  return (
+    <div>
+      <div style={{display:"flex",alignItems:"center",gap:"0.75rem",marginBottom:"0.5rem"}}>
+        <div style={{fontFamily:"var(--font-mono)",fontSize:"0.62rem",color:"var(--text3)",letterSpacing:"0.2em"}}>
+          ВСЕ СОБЫТИЯ — {events.length}
+        </div>
+      </div>
+      <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
+        {events.map((e,i)=>(
+          <div key={e.id ?? i} style={{padding:"0.7rem 0.9rem",background:`color-mix(in srgb, ${sBg(e.status)} 50%, var(--card))`,border:"1px solid var(--border)",borderRadius:"var(--radius)",boxShadow:"var(--shadow)"}}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.75rem"}}>
+              <div style={{display:"flex",alignItems:"center",gap:"0.5rem",minWidth:0,flex:1}}>
+                <span style={{fontFamily:"var(--font-mono)",fontSize:"0.8rem",fontWeight:600,color:"var(--accent)",flexShrink:0}}>{e.player}</span>
+                {e.appid && (
+                  <a href={`https://store.steampowered.com/app/${e.appid}`} target="_blank" rel="noreferrer"
+                    style={{flexShrink:0,opacity:0.45,transition:"opacity .15s",fontSize:"0.8rem",textDecoration:"none"}}
+                    onMouseEnter={ev=>ev.currentTarget.style.opacity="1"} onMouseLeave={ev=>ev.currentTarget.style.opacity="0.45"}>🔗</a>
+                )}
+                <div style={{fontSize:"0.88rem",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.game_name||"—"}</div>
+              </div>
+              <div style={{display:"flex",alignItems:"center",gap:"0.5rem",flexShrink:0}}>
+                <span style={{fontFamily:"var(--font-mono)",fontSize:"0.62rem",color:"var(--text3)"}}>{formatTime(e.updated_at||e.created_at)}</span>
+                <div style={{padding:"0.15rem 0.5rem",background:"var(--card)",borderRadius:"12px",fontFamily:"var(--font-mono)",fontSize:"0.72rem",color:sColor(e.status)}}>
+                  {sIcon(e.status)}
+                </div>
+              </div>
+            </div>
+            {e.review && <div style={{fontSize:"0.82rem",color:"var(--text)",lineHeight:1.55,marginTop:"0.35rem",padding:"0.3rem 0.5rem",background:"rgba(0,0,0,0.04)",borderRadius:"4px",whiteSpace:"pre-wrap"}}>{e.review}</div>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── StatsScreen ──────────────────────────────────────────────────────────────
 function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) {
   const [stats,setStats]   = useState([]);
   const [loading,setLoading] = useState(true);
-  const [sel,setSel]       = useState(null);
+  // view: "activity" (общая лента, открывается по умолчанию) | числовой индекс игрока в stats
+  const [view,setView]     = useState("activity");
   // Лок клетки на карте
   const [hovCell,setHovCell]   = useState(null); // {ri,ci}
   const [lockedCell,setLockedCell] = useState(null); // {ri,ci} | null
@@ -3710,20 +3925,20 @@ function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) 
   // all_square_info кэш
   const infoCache = useRef({});
 
-  useEffect(()=>{api("GET","/stats/").then(s=>{setStats(s);if(s.length)setSel(0);setLoading(false);}).catch(()=>setLoading(false));}, []);
+  useEffect(()=>{api("GET","/stats/").then(s=>{setStats(s);setLoading(false);}).catch(()=>setLoading(false));}, []);
 
   // Загружаем square info при выборе игрока
   useEffect(()=>{
-    if (sel===null) return;
-    const pName = stats[sel]?.name;
+    if (typeof view !== "number") return;
+    const pName = stats[view]?.name;
     if (!pName) return;
     api("GET",`/game/${pName}/all_square_info`)
       .then(items=>{items.forEach(({row,col,name,condition})=>{infoCache.current[`${row}_${col}`]={name,condition};});})
       .catch(()=>{});
-  },[sel]);
+  },[view]);
 
   if (loading) return <Loader/>;
-  const p=sel!=null?stats[sel]:null;
+  const p = typeof view === "number" ? stats[view] : null;
   const sIcon  =s=>s==="completed"?"✓":s==="dropped"?"✗":s===""?"▶":"↺";
   const sColor =s=>s==="completed"?"var(--green)":s==="dropped"?"var(--accent2)":s===""?"var(--accent)":"var(--amber)";
   const sBg    =s=>s==="completed"?"var(--green-bg)":s==="dropped"?"var(--red-bg)":s===""?"var(--blue-bg)":"var(--amber-bg)";
@@ -3761,9 +3976,14 @@ function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) 
         <div className="wrap" style={{padding:"1.5rem 2rem",display:"flex",gap:"1.5rem",alignItems:"flex-start"}}>
           {/* Players */}
           <div style={{flex:"0 0 160px",display:"flex",flexDirection:"column",gap:"0.25rem"}}>
+            <button onClick={()=>{setView("activity");setLockedCell(null);setHovCell(null);}}
+              style={{width:"100%",padding:"0.65rem 0.9rem",background:view==="activity"?"var(--blue-bg)":"transparent",border:"none",borderLeft:`3px solid ${view==="activity"?"var(--accent)":"transparent"}`,borderRadius:"0 var(--radius) var(--radius) 0",color:view==="activity"?"var(--accent)":"var(--text2)",fontSize:"0.9rem",textAlign:"left",cursor:"pointer",transition:"all .15s"}}>
+              🕐 Общая активность
+            </button>
+            <div style={{height:"1px",background:"var(--border)",margin:"0.35rem 0"}}/>
             {stats.map((s,i)=>(
-              <button key={s.name} onClick={()=>{setSel(i);setLockedCell(null);setHovCell(null);}}
-                style={{width:"100%",padding:"0.65rem 0.9rem",background:sel===i?"var(--blue-bg)":"transparent",border:"none",borderLeft:`3px solid ${sel===i?"var(--accent)":"transparent"}`,borderRadius:`0 var(--radius) var(--radius) 0`,color:sel===i?"var(--accent)":"var(--text2)",fontSize:"0.9rem",textAlign:"left",cursor:"pointer",transition:"all .15s"}}>
+              <button key={s.name} onClick={()=>{setView(i);setLockedCell(null);setHovCell(null);}}
+                style={{width:"100%",padding:"0.65rem 0.9rem",background:view===i?"var(--blue-bg)":"transparent",border:"none",borderLeft:`3px solid ${view===i?"var(--accent)":"transparent"}`,borderRadius:`0 var(--radius) var(--radius) 0`,color:view===i?"var(--accent)":"var(--text2)",fontSize:"0.9rem",textAlign:"left",cursor:"pointer",transition:"all .15s"}}>
                 {s.name}
                 <div style={{fontFamily:"var(--font-mono)",fontSize:"0.6rem",color:"var(--text3)",marginTop:"0.15rem"}}>
                   ✓{s.completed} ✗{s.dropped} ↺{s.rerolled}
@@ -3775,7 +3995,9 @@ function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) 
 
           {/* Detail */}
           <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:"1.25rem"}}>
-            {p ? (
+            {view==="activity" ? (
+              <ActivityFeed stats={stats}/>
+            ) : p ? (
               <>
                 {/* Мини-карта с ховером и локом */}
                 {p.field && (
@@ -3850,12 +4072,13 @@ function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) 
 
                 <div style={{display:"flex",gap:"0.6rem",flexWrap:"wrap"}}>
                   {[
-                    {label:"Пройдено",  val:p.completed,             bg:"var(--green-bg)", color:"var(--green)"},
-                    {label:"Брошено",   val:p.dropped,               bg:"var(--red-bg)",   color:"var(--accent2)"},
-                    {label:"Реролл",    val:p.rerolled,              bg:"var(--amber-bg)", color:"var(--amber)"},
+                    {label:"Пройдено",  val:p.completed,              bg:"var(--green-bg)", color:"var(--green)"},
+                    {label:"Брошено",   val:p.dropped,                bg:"var(--red-bg)",   color:"var(--accent2)"},
+                    {label:"Реролл",    val:p.rerolled,               bg:"var(--amber-bg)", color:"var(--amber)"},
                     {label:"В процессе",val:p.in_progress?.length||0, bg:"var(--blue-bg)",  color:"var(--accent)"},
-                    {label:"Токены",    val:p.tokens,                bg:"var(--bg3)",      color:"var(--text)"},
-                  ].map(({label,val,bg,color})=>(
+                    {label:"Токены",    val:p.tokens,                 bg:"var(--bg3)",      color:"var(--text)"},
+                    {label:"🎉 Бинго",  val:p.bingo_count||0,         bg:"var(--green-bg)", color:"var(--green)", hide:!(p.bingo_count>0)},
+                  ].map(({label,val,bg,color,hide})=> hide ? null : (
                     <div key={label} style={{padding:"0.6rem 1rem",background:bg,borderRadius:"var(--radius)",minWidth:"80px"}}>
                       <div style={{fontFamily:"var(--font-mono)",fontSize:"0.58rem",color,opacity:0.7,letterSpacing:"0.08em"}}>{label.toUpperCase()}</div>
                       <div style={{fontFamily:"var(--font-head)",fontSize:"1.5rem",fontWeight:700,color}}>{val??"—"}</div>
@@ -3883,13 +4106,13 @@ function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) 
                       {filteredRecords.map((r,i)=>{
                         const isFromLocked = lockedCell && r.square_key===`${lockedCell.ri},${lockedCell.ci}`;
                         return (
-                          <div key={i} style={{padding:"0.7rem 0.9rem",background:"var(--card)",border:`1px solid ${isFromLocked?"var(--accent)40":"var(--border)"}`,borderRadius:"var(--radius)",boxShadow:"var(--shadow)"}}>
+                          <div key={i} style={{padding:"0.7rem 0.9rem",background:`color-mix(in srgb, ${sBg(r.status)} 50%, var(--card))`,border:`1px solid ${isFromLocked?"var(--accent)":"var(--border)"}`,borderRadius:"var(--radius)",boxShadow:"var(--shadow)"}}>
                             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"0.75rem"}}>
                               <div style={{display:"flex",alignItems:"center",gap:"0.5rem",minWidth:0}}>
                                 {r.appid&&<a href={`https://store.steampowered.com/app/${r.appid}`} target="_blank" rel="noreferrer" style={{flexShrink:0,opacity:0.45,transition:"opacity .15s",fontSize:"0.8rem",textDecoration:"none"}} onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.45"}>🔗</a>}
                                 <div style={{fontSize:"0.88rem",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.game_name}</div>
                               </div>
-                              <div style={{flexShrink:0,padding:"0.15rem 0.5rem",background:sBg(r.status),borderRadius:"12px",fontFamily:"var(--font-mono)",fontSize:"0.72rem",color:sColor(r.status)}}>
+                              <div style={{flexShrink:0,padding:"0.15rem 0.5rem",background:"var(--card)",borderRadius:"12px",fontFamily:"var(--font-mono)",fontSize:"0.72rem",color:sColor(r.status)}}>
                                 {sIcon(r.status)}
                               </div>
                             </div>

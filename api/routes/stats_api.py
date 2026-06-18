@@ -2,6 +2,7 @@
 Роуты статистики.
 """
 from fastapi import APIRouter, Depends, HTTPException
+from utils.game import new_game, check_victory, load_game, count_bingo
 from api.deps_api import get_google_sheets
 from api.schemas_api import PlayerStats, GameRecord, SquareOut
 from utils.gsheets import GoogleSheets
@@ -38,6 +39,7 @@ def _build_stats_from_data(name: str, records_raw: list, player) -> PlayerStats:
                     close_reason=str(sq.close_reason) if sq.close_reason else None,
                 ))
             field_out.append(row_out)
+    bingo_count = count_bingo(player) if player else 0
 
     return PlayerStats(
         name=name,
@@ -48,6 +50,7 @@ def _build_stats_from_data(name: str, records_raw: list, player) -> PlayerStats:
         in_progress=in_progress,
         records=records,
         field=field_out,
+        bingo_count=bingo_count,
     )
 
 

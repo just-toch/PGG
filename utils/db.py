@@ -47,6 +47,8 @@ DEVELOPER_ALIASES: dict[str, str | list[str] | None] = {
     # str   — одно точное имя в БД
     # list  — несколько имён в БД (игры ищутся по любому из них — OR)
 
+    'arkane studios':  None,  # нет в БД
+    'platinumgames':   'PlatinumGames Inc. / Team NINJA / KOEI TECMO GAMES CO., LTD.',
     'ice-peak lodge':  'Ice-Pick Lodge',
 
     # Группы студий — одно имя на колесе, несколько имён в БД
@@ -67,10 +69,6 @@ DEVELOPER_ALIASES: dict[str, str | list[str] | None] = {
     'monolith productions': [
         'Monolith Productions',
         'Monolith Productions, Inc',
-    ],
-    'PlatinumGames': [
-        'PlatinumGames',
-        'PlatinumGames Inc.',
     ],
 }
 
@@ -172,7 +170,7 @@ def get_games_for_roll(roll_config: dict | str, limit: int = _WHEEL_SIZE) -> dic
         return {'type': 'auto', 'pre_wheel': None, 'selected': None, 'rolls': [_make_roll(games=games)]}
 
     if t == 'preset':
-        result = _handle_preset(roll_config)
+        result = _handle_preset(roll_config, limit)
         result.setdefault('pre_wheel', None)
         result.setdefault('selected', None)
         return result
@@ -302,12 +300,13 @@ def _make_roll(
     }
 
 
-def _handle_preset(cfg: dict) -> dict:
+def _handle_preset(cfg: dict, limit: int = _WHEEL_SIZE) -> dict:
     name = cfg.get('preset', '')
 
     if name in LIST_PRESETS_RAW:
         entries = get_list_preset_entries(name)
         random.shuffle(entries)
+        entries = entries[:limit]
         return {
             'type': 'preset_list',
             'rolls': [_make_roll(game_entries=entries)],

@@ -102,11 +102,14 @@ class RollRequest(BaseModel):
 # ──────────────────────────────────────────────────────────────────────────────
 
 class GameRecord(BaseModel):
+    id: int = 0
     game_name: str
     review: str
     status: str        # completed / dropped / reroll / '' (in_progress)
     appid: int | None
     square_key: str = ''  # "row,col"
+    created_at: str | None = None  # момент активации клетки
+    updated_at: str | None = None  # момент завершения (completed/dropped/reroll) — используется лентой активности
 
 class PlayerStats(BaseModel):
     name: str
@@ -117,3 +120,4 @@ class PlayerStats(BaseModel):
     in_progress: list[str]      # названия игр сейчас в процессе
     records: list[GameRecord]
     field: list[list[SquareOut]] | None
+    bingo_count: int = 0

@@ -47,9 +47,32 @@ def init_db():
                 review      TEXT NOT NULL DEFAULT '',
                 status      TEXT NOT NULL DEFAULT '',
                 appid       INTEGER,
-                square_key  TEXT NOT NULL DEFAULT ''
+                square_key  TEXT NOT NULL DEFAULT '',
+                created_at  TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at  TEXT DEFAULT CURRENT_TIMESTAMP
             );
         """)
+        _migrate_records_timestamps(con)
+
+
+def _migrate_records_timestamps(con: sqlite3.Connection):
+    """
+    Добавляет created_at/updated_at в БД, созданные до этого изменения.
+
+    SQLite не разрешает ADD COLUMN с NOT NULL DEFAULT CURRENT_TIMESTAMP
+    (это не-константное выражение) — поэтому колонка добавляется как
+    NULLABLE с дефолтом NULL, а существующим строкам значение проставляется
+    отдельным UPDATE. Новые строки получают CURRENT_TIMESTAMP через
+    INSERT в add_record (см. ниже).
+    """
+    cols = {row['name'] for row in con.execute('PRAGMA table_info(records)').fetchall()}
+    if 'created_at' not in cols:
+        con.execute("ALTER TABLE records ADD COLUMN created_at TEXT")
+        con.execute("UPDATE records SET created_at=CURRENT_TIMESTAMP WHERE created_at IS NULL")
+    if 'updated_at' not in cols:
+        con.execute("ALTER TABLE records ADD COLUMN updated_at TEXT")
+        con.execute("UPDATE records SET updated_at=CURRENT_TIMESTAMP WHERE updated_at IS NULL")
+    con.commit()
 
 
 # ──────────────────────────────────────────────
@@ -127,7 +150,8 @@ def add_record(
     square_key: str = '',
 ):
     _conn().execute(
-        'INSERT INTO records (player_name, game_name, review, status, appid, square_key) VALUES (?,?,?,?,?,?)',
+        'INSERT INTO records (player_name, game_name, review, status, appid, square_key, created_at, updated_at) '
+        'VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)',
         (player_name.lower(), game_name, review, status, appid, square_key)
     )
     _conn().commit()
@@ -137,6 +161,9 @@ def finish_record(player_name: str, game_name: str, review: str, status: str):
     """
     Обновить последнюю запись in_progress (status='') для данной игры.
     Если не нашли — добавляем новую строку как fallback.
+
+    updated_at проставляется на момент завершения — это и есть момент
+    события для общей ленты активности (а не момент активации клетки).
     """
     row = _conn().execute(
         """SELECT id FROM records
@@ -147,7 +174,7 @@ def finish_record(player_name: str, game_name: str, review: str, status: str):
 
     if row:
         _conn().execute(
-            'UPDATE records SET review=?, status=? WHERE id=?',
+            'UPDATE records SET review=?, status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?',
             (review, status, row['id'])
         )
     else:
@@ -158,7 +185,8 @@ def finish_record(player_name: str, game_name: str, review: str, status: str):
 
 def get_records(player_name: str) -> list[dict]:
     rows = _conn().execute(
-        'SELECT id, game_name, review, status, appid, square_key FROM records WHERE player_name=? ORDER BY id',
+        'SELECT id, game_name, review, status, appid, square_key, created_at, updated_at '
+        'FROM records WHERE player_name=? ORDER BY id',
         (player_name.lower(),)
     ).fetchall()
     return [dict(r) for r in rows]
@@ -166,7 +194,8 @@ def get_records(player_name: str) -> list[dict]:
 
 def get_records_by_square(player_name: str, square_key: str) -> list[dict]:
     rows = _conn().execute(
-        'SELECT id, game_name, review, status, appid, square_key FROM records WHERE player_name=? AND square_key=? ORDER BY id',
+        'SELECT id, game_name, review, status, appid, square_key, created_at, updated_at '
+        'FROM records WHERE player_name=? AND square_key=? ORDER BY id',
         (player_name.lower(), square_key)
     ).fetchall()
     return [dict(r) for r in rows]
@@ -190,7 +219,8 @@ def get_all_players_stats() -> list[dict]:
     names = [r['name'] for r in players_rows]
     placeholders = ','.join('?' * len(names))
     records_rows = _conn().execute(
-        f'SELECT id, player_name, game_name, review, status, appid, square_key FROM records WHERE player_name IN ({placeholders}) ORDER BY id',
+        f'SELECT id, player_name, game_name, review, status, appid, square_key, created_at, updated_at '
+        f'FROM records WHERE player_name IN ({placeholders}) ORDER BY id',
         names
     ).fetchall()
 
