@@ -254,8 +254,13 @@ def get_games_for_roll(roll_config: dict | str, limit: int = _WHEEL_SIZE) -> dic
         # List-пресет → отдаём game_entries (карточки с метаданными)
         if preset_name and preset_name in LIST_PRESETS_RAW:
             entries = get_list_preset_entries(preset_name)
-            random.shuffle(entries)
-            entries = entries[:choice_limit]
+            if roll_config.get('all'):
+                # Полный список в исходном порядке — для энциклопедии пресетов
+                entries = list(entries)
+            else:
+                entries = list(entries)
+                random.shuffle(entries)
+                entries = entries[:choice_limit]
             return {'type': 'choice', 'pre_wheel': None, 'selected': None,
                     'rolls': [_make_roll(game_entries=entries)]}
 
@@ -305,8 +310,13 @@ def _handle_preset(cfg: dict, limit: int = _WHEEL_SIZE) -> dict:
 
     if name in LIST_PRESETS_RAW:
         entries = get_list_preset_entries(name)
-        random.shuffle(entries)
-        entries = entries[:limit]
+        if cfg.get('all'):
+            # Полный список в исходном порядке — для энциклопедии пресетов
+            entries = list(entries)
+        else:
+            entries = list(entries)
+            random.shuffle(entries)
+            entries = entries[:limit]
         return {
             'type': 'preset_list',
             'rolls': [_make_roll(game_entries=entries)],

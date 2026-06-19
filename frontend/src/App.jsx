@@ -209,7 +209,7 @@ function SettingsPanel({onClose, settings, updateSettings, theme, setTheme}) {
         <div style={{padding:"0.75rem 0",borderBottom:"1px solid var(--border)"}}>
           <div style={{fontSize:"0.9rem",color:"var(--text)",marginBottom:"0.5rem"}}>Стиль колеса</div>
           <div style={{display:"flex",gap:"0.4rem"}}>
-            {[{id:"wheel",label:"🎡 Колесо"},{id:"slot",label:"🎰 Слот"}].map(s=>(
+            {[{id:"wheel",label:"Колесо"},{id:"slot",label:"🎰 Слот"}].map(s=>(
               <button key={s.id} onClick={()=>setLocal(l=>({...l,wheelStyle:s.id}))}
                 style={{flex:1,padding:"0.6rem 0.4rem",borderRadius:"var(--radius)",
                   border:`1px solid ${local.wheelStyle===s.id?"var(--accent)":"var(--border)"}`,
@@ -2712,7 +2712,7 @@ function HelpBtnInHeader() {
 }
 
 // ─── MainMenu ─────────────────────────────────────────────────────────────────
-function MainMenu({onPlay, onStats, onWheel, dark, theme, setTheme, settings, updateSettings}) {
+function MainMenu({onPlay, onStats, onWheel, onPresets, dark, theme, setTheme, settings, updateSettings}) {
   const [name, setName]       = useState(() => localStorage.getItem("pgg_last_player") || "");
   const [players, setPlayers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -2772,8 +2772,9 @@ function MainMenu({onPlay, onStats, onWheel, dark, theme, setTheme, settings, up
           )}
           <div style={{display:"flex",gap:"0.6rem"}}>
             <Btn onClick={onStats} color="ghost" style={{flex:1}}>Статистика</Btn>
-            <Btn onClick={onWheel} color="ghostBlue" style={{flex:1}}>🎡 Колесо</Btn>
+            <Btn onClick={onWheel} color="ghost" style={{flex:1}}>Колесо</Btn>
           </div>
+          <Btn onClick={onPresets} color="ghost" style={{width:"100%"}}>Пресеты</Btn>
         </div>
       </div>
     </div>
@@ -3187,7 +3188,7 @@ function ChoiceScreen({items, onActivate, onBack, loading, error, dark, theme, s
         </div>
         <div style={{display:"flex",gap:"0.5rem",alignItems:"center"}}>
           <span style={{fontFamily:"var(--font-mono)",fontSize:"0.65rem",color:"var(--text3)"}}>
-            {items.length} {items.length===1?"игра":items.length<5?"игры":"игр"}
+            {"Количество игр:"} {items.length}
           </span>
           <SettingsBtnInHeader settings={settings} updateSettings={updateSettings} theme={theme} setTheme={()=>{}}/>
         </div>
@@ -4132,6 +4133,474 @@ function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) 
   );
 }
 
+// ─── PRESETS_META — описания пресетов для энциклопедии ────────────────────────
+const PRESETS_META = {
+  'Я ХОЧУ СОСА(ть)ЛИК':             {emoji:"⚔️",  desc:"Соулслайки от Холипая"},
+  'Le Spook':                        {emoji:"👻",  desc:"Хорроры"},
+  'Зулин без бороды ЧТО?':          {emoji:"🤔",  desc:"Игры из обзоров Зулина (не все)"},
+  'Бумерок':                         {emoji:"💥",  desc:"Бумершутеры от Омгмакса"},
+  'Игры по фильмам и мультфильмам':  {emoji:"🎬",  desc:"Многие из этих игр надо еще постараться запустить"},
+  'Ха-ха, я в это играл':            {emoji:"😂",  desc:"Игры, пройденные участниками ПГГ на прошлых эвентах"},
+  'Первые игры':                     {emoji:"🕹️",  desc:"Самые первые игры участников"},
+  'Выбор редакции':                  {emoji:"✍️",  desc:"Любимы и нелюбимые игры от участников"},
+  'Старт':                           {emoji:"🚀",  desc:"Лучшие игры по версии Povstancev Govna"},
+};
+
+// ─── PresetsScreen — список пресетов ──────────────────────────────────────────
+function PresetsScreen({onBack, onOpen, dark, theme, setTheme, settings, updateSettings}) {
+  const SW = theme === "synthwave";
+  const isDark = dark;
+
+  // Получаем список пресетов с их играми через бэкенд
+  const PRESET_NAMES = Object.keys(PRESETS_META);
+
+  const cardBg     = SW ? "rgba(8,0,28,0.92)" : (isDark ? "#1e2838" : "#faf7f2");
+  const borderBase = SW ? "rgba(160,0,255,0.28)" : (isDark ? "#2a3848" : "#d8cfc0");
+  const BORDER     = SW ? "1px solid rgba(180,0,255,0.35)" : "1px solid var(--border)";
+
+  return (
+    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column",animation:"fadeUp .4s ease"}}>
+      {/* Шапка */}
+      <div style={{background:"var(--card)",borderBottom:"1px solid var(--border)",boxShadow:"var(--shadow)",flexShrink:0}}>
+        <div className="wrap" style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1rem 2rem"}}>
+          <BackBtn onClick={onBack} synthwave={SW}/>
+          <div style={{fontFamily:"var(--font-head)",fontSize:"1.3rem",fontWeight:600,color:SW?"var(--accent)":"var(--text)"}}>
+            Пресеты
+          </div>
+          <SettingsBtnInHeader settings={settings} updateSettings={updateSettings} theme={theme} setTheme={setTheme}/>
+        </div>
+      </div>
+
+      {/* Грид пресетов */}
+      <div style={{flex:1,overflowY:"auto"}}>
+        <div className="wrap" style={{padding:"1.75rem 2rem"}}>
+          <div style={{
+            fontFamily:"var(--font-mono)",fontSize:"0.6rem",letterSpacing:"0.22em",
+            color:"var(--text3)",textTransform:"uppercase",marginBottom:"1.25rem",
+          }}>
+            {PRESET_NAMES.length} пресетов — нажми для просмотра игр
+          </div>
+          <div style={{
+            display:"grid",
+            gridTemplateColumns:"repeat(auto-fill, minmax(280px, 1fr))",
+            gap:"0.85rem",
+          }}>
+            {PRESET_NAMES.map(name => {
+              const meta = PRESETS_META[name] || {emoji:"🎮", desc:""};
+              return (
+                <PresetCard
+                  key={name}
+                  name={name}
+                  meta={meta}
+                  cardBg={cardBg}
+                  borderBase={borderBase}
+                  SW={SW}
+                  isDark={isDark}
+                  onClick={() => onOpen(name)}/>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PresetCard({name, meta, cardBg, borderBase, SW, isDark, onClick}) {
+  const [hov, setHov] = useState(false);
+  const accentColor = SW ? "#e040fb" : (isDark ? "#00d4f0" : "#4a7fa5");
+
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        background: hov ? (SW ? "rgba(224,64,251,0.12)" : "var(--bg3)") : cardBg,
+        border: `2px solid ${hov ? accentColor : borderBase}`,
+        borderRadius:"var(--radius)",
+        padding:"1.1rem 1.25rem",
+        cursor:"pointer",
+        transition:"all .15s",
+        transform: hov ? "translateY(-2px)" : "none",
+        boxShadow: hov ? (SW ? `0 0 20px rgba(224,64,251,0.25), var(--shadow-md)` : "var(--shadow-md)") : "none",
+        display:"flex",
+        flexDirection:"column",
+        gap:"0.5rem",
+      }}
+    >
+      <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:"0.75rem"}}>
+        <div style={{display:"flex",alignItems:"center",gap:"0.6rem",minWidth:0,flex:1}}>
+          <span style={{fontSize:"1.4rem",flexShrink:0,lineHeight:1}}>{meta.emoji}</span>
+          <div style={{
+            fontFamily: SW ? "'Share Tech Mono',monospace" : "var(--font-head)",
+            fontSize:"0.95rem",fontWeight:700,lineHeight:1.3,
+            color: hov ? accentColor : "var(--text)",
+            transition:"color .15s",
+            wordBreak:"break-word",
+          }}>
+            {name}
+          </div>
+        </div>
+        <span style={{
+          flexShrink:0,
+          fontFamily:"var(--font-mono)",fontSize:"0.65rem",
+          color: hov ? accentColor : "var(--text3)",
+          transition:"color .15s",
+          paddingTop:"0.1rem",
+        }}>→</span>
+      </div>
+      {meta.desc && (
+        <div style={{
+          fontSize:"0.78rem",color:"var(--text2)",lineHeight:1.6,
+          fontFamily:"var(--font-body)",
+        }}>
+          {meta.desc}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── PresetGamesScreen — список всех игр одного пресета ───────────────────────
+function PresetGamesScreen({presetName, onBack, dark, theme, setTheme, settings, updateSettings}) {
+  const SW = theme === "synthwave";
+  const isDark = dark;
+
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const [hovered, setHovered] = useState(null);
+  const [search, setSearch] = useState("");
+
+  const meta = PRESETS_META[presetName] || {emoji:"🎮", desc:""};
+  const PANEL_W = "360px";
+  const cardBg = SW ? "rgba(8,0,28,0.92)" : (isDark ? "#1e2838" : "#faf7f2");
+  const borderBase = SW ? "rgba(160,0,255,0.28)" : (isDark ? "#2a3848" : "#d8cfc0");
+  const accentColor = SW ? "#e040fb" : (isDark ? "#00d4f0" : "#4a7fa5");
+  const BORDER = SW ? "1px solid rgba(180,0,255,0.35)" : "1px solid var(--border)";
+  const panelBg = SW ? "rgba(5,0,20,0.82)" : "var(--card)";
+
+  useEffect(() => {
+    // Запрашиваем все игры пресета без рандома и без обрезки по лимиту
+    api("POST", "/game/free_roll", {
+      roll_config: {type: "preset", preset: presetName, all: true}
+    }).then(result => {
+      const roll = result.rolls?.[0];
+      if (roll) {
+        setItems(rollToItems(roll));
+      }
+      setLoading(false);
+    }).catch(() => setLoading(false));
+  }, [presetName]);
+
+  const filtered = search.trim()
+    ? items.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()))
+    : items;
+
+  return (
+    <div style={{height:"100vh",display:"flex",flexDirection:"column",background:SW?"transparent":"var(--bg)",position:"relative",animation:"fadeUp .3s ease"}}>
+
+      {/* Шапка */}
+      <div style={{flexShrink:0,padding:"0.75rem 1.25rem",borderBottom:BORDER,
+        background:panelBg,backdropFilter:SW?"blur(12px)":"none",
+        display:"flex",alignItems:"center",justifyContent:"space-between",zIndex:10}}>
+        <div style={{display:"flex",alignItems:"center",gap:"0.75rem",minWidth:0,flex:1}}>
+          <BackBtn onClick={onBack} synthwave={SW}/>
+          <div style={{display:"flex",alignItems:"center",gap:"0.5rem",minWidth:0}}>
+            <span style={{fontSize:"1.1rem",flexShrink:0}}>{meta.emoji}</span>
+            <div style={{
+              fontFamily: SW ? "'Share Tech Mono',monospace" : "var(--font-head)",
+              fontSize:"0.95rem",fontWeight:700,
+              color:accentColor,
+              overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",
+            }}>{presetName}</div>
+          </div>
+        </div>
+        <div style={{display:"flex",gap:"0.5rem",alignItems:"center",flexShrink:0}}>
+          {!loading && (
+            <span style={{fontFamily:"var(--font-mono)",fontSize:"0.65rem",color:"var(--text3)"}}>
+              {filtered.length}{filtered.length !== items.length ? `/${items.length}` : ""} игр
+            </span>
+          )}
+          <SettingsBtnInHeader settings={settings} updateSettings={updateSettings} theme={theme} setTheme={()=>{}}/>
+        </div>
+      </div>
+
+      {/* Трёхколоночный body */}
+      <div style={{flex:1,minHeight:0,display:"flex",overflow:"hidden"}}>
+
+        {/* Левый столбец — заглушка (зеркало правой панели) */}
+        <div style={{width:PANEL_W,flexShrink:0,borderRight:BORDER,background:panelBg,
+          backdropFilter:SW?"blur(12px)":"none",
+          display:"flex",flexDirection:"column",overflow:"hidden"}}>
+          {/* Поиск */}
+          <div style={{padding:"0.85rem 1rem",borderBottom:BORDER,flexShrink:0}}>
+            <input
+              placeholder="Поиск по названию…"
+              value={search}
+              onChange={e => { setSearch(e.target.value); setSelected(null); }}
+              style={{
+                width:"100%",padding:"0.45rem 0.75rem",
+                background:"var(--bg2)",border:"1px solid var(--border2)",
+                borderRadius:"var(--radius)",color:"var(--text)",
+                fontSize:"0.82rem",outline:"none",fontFamily:"var(--font-body)",
+              }}
+              onFocus={e => e.target.style.borderColor = accentColor}
+              onBlur={e  => e.target.style.borderColor = "var(--border2)"}/>
+          </div>
+          {/* Мета-описание пресета */}
+          {meta.desc && (
+            <div style={{padding:"0.85rem 1rem",borderBottom:BORDER,flexShrink:0}}>
+              <div style={{fontSize:"0.78rem",color:"var(--text2)",lineHeight:1.6}}>{meta.desc}</div>
+            </div>
+          )}
+          <div style={{flex:1,overflowY:"auto",padding:"0.5rem 0"}}>
+            {loading ? (
+              <div style={{padding:"1rem",fontFamily:"var(--font-mono)",fontSize:"0.7rem",
+                color:"var(--text3)",animation:"softPulse 1.5s ease infinite"}}>загрузка…</div>
+            ) : filtered.length === 0 ? (
+              <div style={{padding:"1rem",fontFamily:"var(--font-mono)",fontSize:"0.7rem",color:"var(--text3)"}}>
+                {search ? "Ничего не найдено" : "Нет игр"}
+              </div>
+            ) : (
+              filtered.map((item, i) => {
+                const isSel = selected === item;
+                return (
+                  <div key={i}
+                    onClick={() => setSelected(isSel ? null : item)}
+                    style={{
+                      display:"flex",alignItems:"center",gap:"0.6rem",
+                      padding:"0.5rem 1rem",
+                      borderLeft:`2px solid ${isSel ? accentColor : "transparent"}`,
+                      borderBottom: i < filtered.length-1 ? BORDER : "none",
+                      background: isSel ? (SW?"rgba(224,64,251,0.15)":"var(--blue-bg)") : "transparent",
+                      cursor:"pointer",transition:"all .12s",
+                    }}
+                    onMouseEnter={e => { if(!isSel) e.currentTarget.style.background="var(--bg3)"; }}
+                    onMouseLeave={e => { if(!isSel) e.currentTarget.style.background="transparent"; }}
+                  >
+                    <div style={{
+                      width:"5px",height:"5px",borderRadius:"50%",flexShrink:0,
+                      background: isSel ? accentColor : "var(--text3)",
+                      transition:"all .2s",
+                    }}/>
+                    <div style={{
+                      fontSize:"0.78rem",
+                      color: isSel ? accentColor : "var(--text2)",
+                      fontWeight: isSel ? 500 : 400,
+                      fontFamily: SW ? "'Share Tech Mono',monospace" : "inherit",
+                      whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",
+                      flex:1,transition:"color .12s",
+                    }}>
+                      {item.name}
+                    </div>
+                    <span style={{
+                      fontFamily:"var(--font-mono)",fontSize:"0.6rem",
+                      color:"var(--text3)",flexShrink:0,
+                    }}>{i+1}</span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Центр — грид обложек */}
+        <div style={{flex:1,overflowY:"auto",padding:"1.1rem 1.25rem"}}>
+          {loading ? (
+            <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"200px"}}>
+              <div style={{width:"32px",height:"32px",border:`2px solid ${SW?"rgba(180,0,255,0.4)":"var(--border)"}`,
+                borderTop:`2px solid ${SW?"#e040fb":"var(--accent)"}`,borderRadius:"50%",animation:"spin .75s linear infinite"}}/>
+            </div>
+          ) : (
+            <div style={{
+              display:"grid",
+              gridTemplateColumns:"repeat(auto-fill, minmax(180px, 1fr))",
+              gap:"0.65rem",
+            }}>
+              {filtered.map((item, i) => {
+                const isSel = selected === item;
+                const isHov = hovered === i;
+                const coverUrl = item.header_image ||
+                  (item.appid ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${item.appid}/header.jpg` : null);
+                return (
+                  <div key={i}
+                    onClick={() => setSelected(isSel ? null : item)}
+                    onMouseEnter={() => setHovered(i)}
+                    onMouseLeave={() => setHovered(null)}
+                    style={{
+                      background: isSel
+                        ? (SW?"rgba(224,64,251,0.15)":"var(--blue-bg)")
+                        : (isHov ? (SW?"rgba(160,0,255,0.12)":"var(--bg3)") : cardBg),
+                      border:`2px solid ${isSel ? accentColor : (isHov ? (SW?"rgba(180,0,255,0.6)":"var(--border2)") : borderBase)}`,
+                      borderRadius:"var(--radius)",
+                      cursor:"pointer",overflow:"hidden",
+                      transition:"all .15s",
+                      boxShadow: isSel ? `0 0 0 2px ${accentColor}44,var(--shadow-md)` : (isHov?"var(--shadow)":"none"),
+                      transform: isSel?"translateY(-2px)":(isHov?"translateY(-1px)":"none"),
+                      position:"relative",
+                    }}
+                  >
+                    {isSel && (
+                      <div style={{position:"absolute",top:"0.4rem",right:"0.4rem",zIndex:2,
+                        width:"20px",height:"20px",borderRadius:"50%",
+                        background:accentColor,display:"flex",alignItems:"center",justifyContent:"center",
+                        fontSize:"0.7rem",color:"#fff",fontWeight:700,
+                        boxShadow:SW?`0 0 8px ${accentColor}`:"none"}}>✓</div>
+                    )}
+                    {coverUrl ? (
+                      <div style={{width:"100%",aspectRatio:"460/215",background:"var(--bg3)",overflow:"hidden"}}>
+                        <img src={coverUrl} alt={item.name}
+                          style={{width:"100%",height:"100%",objectFit:"cover",display:"block",
+                            filter:isSel?"brightness(1.08)":"none",transition:"filter .15s"}}
+                          onError={e=>e.target.style.display="none"}/>
+                      </div>
+                    ) : (
+                      <div style={{width:"100%",aspectRatio:"460/215",background:"var(--bg2)",
+                        display:"flex",alignItems:"center",justifyContent:"center",
+                        fontSize:"1.5rem",color:"var(--text3)"}}>
+                        🎮
+                      </div>
+                    )}
+                    <div style={{padding:"0.55rem 0.7rem"}}>
+                      <div style={{
+                        fontSize:"0.78rem",fontWeight:600,lineHeight:1.3,
+                        color: isSel ? accentColor : "var(--text)",
+                        fontFamily: SW ? "'Share Tech Mono',monospace" : "var(--font-body)",
+                        whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",
+                        transition:"color .15s",
+                      }}>{item.name}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Правая панель — карточка выбранной игры */}
+        <div style={{width:PANEL_W,flexShrink:0,display:"flex",flexDirection:"column",
+          borderLeft:BORDER,background:panelBg,backdropFilter:SW?"blur(12px)":"none",overflow:"hidden"}}>
+          <div style={{flex:1,overflowY:"auto",padding:"1rem"}}>
+            {selected ? (
+              // WinnerCard без кнопок — только просмотр
+              <PresetGameCard winner={selected} dark={isDark} SW={SW}/>
+            ) : (
+              <div style={{padding:"1rem",fontFamily:SW?"'Share Tech Mono',monospace":"var(--font-mono)",
+                fontSize:"0.7rem",color:SW?"#9040cc":"var(--text3)",lineHeight:1.65}}>
+                {SW ? "НАЖМИ НА КАРТОЧКУ" : "Нажми на карточку — здесь появится информация об игре"}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── PresetGameCard — карточка игры для просмотра (без кнопок активации) ─────
+function PresetGameCard({winner, dark, SW}) {
+  if (!winner) return null;
+  const name = winner.name || "";
+  const isDark = dark;
+
+  const hasCustomUrl = !!winner.url;
+  const hasSteam = !!winner.appid;
+  const steamUrl = hasSteam
+    ? `https://store.steampowered.com/app/${winner.appid}`
+    : (!hasCustomUrl ? `https://store.steampowered.com/search/?term=${encodeURIComponent(name)}` : null);
+  const hltbUrl = winner.hltb_id
+    ? `https://howlongtobeat.com/game/${winner.hltb_id}`
+    : `https://howlongtobeat.com/?q=${encodeURIComponent(name)}`;
+  const wikiUrl = hasSteam
+    ? `https://www.pcgamingwiki.com/api/appid.php?appid=${winner.appid}`
+    : `https://www.pcgamingwiki.com/w/index.php?search=${encodeURIComponent(name)}`;
+
+  function customLinkMeta(url) {
+    if (!url) return {emoji:"🔗", label:"Сайт"};
+    if (url.includes("gog.com"))    return {emoji:"👾", label:"GOG"};
+    if (url.includes("itch.io"))    return {emoji:"🎮", label:"itch.io"};
+    if (url.includes("rutracker"))  return {emoji:"🧲", label:"Rutracker"};
+    return {emoji:"🔗", label:"Сайт"};
+  }
+  const customMeta = customLinkMeta(winner.url);
+
+  const coverUrl = winner.header_image ||
+    (hasSteam ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${winner.appid}/header.jpg` : null);
+
+  const accentBg = isDark
+    ? "linear-gradient(135deg,rgba(0,212,240,0.07),rgba(128,96,255,0.04))"
+    : "linear-gradient(135deg,rgba(74,127,165,0.07),rgba(112,96,180,0.04))";
+
+  const accentColor = SW ? "#e040fb" : (isDark ? "#00d4f0" : "#4a7fa5");
+
+  return (
+    <div style={{background:"var(--card)",border:`1px solid ${accentColor}`,
+      borderRadius:"calc(var(--radius)*1.4)",overflow:"hidden",
+      boxShadow:`0 0 0 1px ${isDark?"rgba(0,212,240,0.12)":"rgba(74,127,165,0.18)"}, var(--shadow-md)`,
+      animation:"fadeUp .35s cubic-bezier(.34,1.56,.64,1)"}}>
+
+      {coverUrl && (
+        <div style={{width:"100%",aspectRatio:"460/215",overflow:"hidden",position:"relative",background:"var(--bg3)"}}>
+          <img key={coverUrl} src={coverUrl} alt={name}
+            style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}
+            onError={e=>e.target.style.display="none"}/>
+          <div style={{position:"absolute",inset:0,
+            background:"linear-gradient(to bottom, transparent 40%, rgba(0,0,0,0.65) 100%)"}}/>
+        </div>
+      )}
+
+      <div style={{padding:"0.9rem 1.1rem 0.8rem",background:accentBg,borderBottom:"1px solid var(--border)"}}>
+        <div style={{fontFamily:"var(--font-head)",fontSize:"1.05rem",fontWeight:700,lineHeight:1.25,
+          color:"var(--text)",marginBottom:"0.5rem"}}>
+          {name}
+        </div>
+        <div style={{display:"flex",gap:"0.35rem",flexWrap:"wrap"}}>
+          {winner.review_percent&&(
+            <span style={{display:"inline-flex",alignItems:"center",padding:"0.15rem 0.45rem",
+              background:"var(--green-bg)",borderRadius:"20px",fontFamily:"var(--font-mono)",
+              fontSize:"0.64rem",color:"var(--green)"}}>★ {winner.review_percent}%</span>
+          )}
+          {winner.release_year&&(
+            <span style={{display:"inline-flex",alignItems:"center",padding:"0.15rem 0.45rem",
+              background:"var(--bg3)",borderRadius:"20px",fontFamily:"var(--font-mono)",
+              fontSize:"0.64rem",color:"var(--text2)"}}>{winner.release_year}</span>
+          )}
+          {winner.hltb_main&&(
+            <span style={{display:"inline-flex",alignItems:"center",padding:"0.15rem 0.45rem",
+              background:"var(--amber-bg)",borderRadius:"20px",fontFamily:"var(--font-mono)",
+              fontSize:"0.64rem",color:"var(--amber)"}}>⏱ {winner.hltb_main}ч</span>
+          )}
+        </div>
+        {winner.short_description && (
+          <p style={{fontSize:"0.78rem",color:"var(--text2)",lineHeight:1.6,margin:"0.5rem 0 0",
+            display:"-webkit-box",WebkitLineClamp:4,WebkitBoxOrient:"vertical",overflow:"hidden"}}>
+            {winner.short_description}
+          </p>
+        )}
+      </div>
+
+      <div style={{padding:"0.65rem 1.1rem",display:"flex",gap:"0.4rem"}}>
+        {hasCustomUrl && (
+          <LinkBtn href={winner.url} emoji={customMeta.emoji} label={customMeta.label}
+            bg={isDark?"rgba(128,96,255,0.08)":"rgba(112,96,180,0.08)"}
+            color="var(--accent3)" border={isDark?"rgba(128,96,255,0.25)":"rgba(112,96,180,0.2)"}/>
+        )}
+        {steamUrl && (
+          <LinkBtn href={steamUrl} emoji="🎮" label="Steam"
+            bg={isDark?"rgba(0,212,240,0.06)":"rgba(74,127,165,0.07)"}
+            color="var(--accent)" border={isDark?"rgba(0,212,240,0.2)":"rgba(74,127,165,0.2)"}/>
+        )}
+        <LinkBtn href={hltbUrl} emoji="⏱" label="HLTB"
+          bg="var(--amber-bg)" color="var(--amber)" border="rgba(176,112,32,0.25)"/>
+        <LinkBtn href={wikiUrl} emoji="📖" label="PCGWiki"
+          bg="var(--green-bg)" color="var(--green)" border="rgba(61,122,92,0.25)"/>
+      </div>
+    </div>
+  );
+}
+
 // ─── LoginScreen ──────────────────────────────────────────────────────────────
 function LoginScreen({onAuth, theme}) {
   const [input,  setInput]  = useState("");
@@ -4278,6 +4747,7 @@ export default function App() {
   const [authed, setAuthed] = useState(() => localStorage.getItem(AUTH_KEY) === "1");
   const [screen,setScreen]=useState("menu");
   const [player,setPlayer]=useState(null);
+  const [presetName, setPresetName] = useState(null);
   const [theme,setTheme]=useTheme();
   const [settings,updateSettings]=useSettings();
   const SW = theme === "synthwave";
@@ -4300,10 +4770,12 @@ export default function App() {
       {/* Глобальный фон Synthwave — под всем остальным */}
       {SW && <div style={{position:"fixed",inset:0,zIndex:0,pointerEvents:"none"}}><SynthwaveBackground/></div>}
       <div style={{position:"relative",zIndex:1,minHeight:"100vh"}}>
-        {screen==="menu"      &&<MainMenu onPlay={p=>{setPlayer(p);setScreen("game");}} onStats={()=>setScreen("stats")} onWheel={()=>setScreen("freewheel")} dark={dark} {...tp}/>}
-        {screen==="game"      &&player&&<GameBoard player={player} onBack={()=>setScreen("menu")} dark={dark} {...tp}/>}
-        {screen==="stats"     &&<StatsScreen onBack={()=>setScreen("menu")} dark={dark} {...tp}/>}
-        {screen==="freewheel" &&<FreeWheelScreen onBack={()=>setScreen("menu")} dark={dark} {...tp}/>}
+        {screen==="menu"         &&<MainMenu onPlay={p=>{setPlayer(p);setScreen("game");}} onStats={()=>setScreen("stats")} onWheel={()=>setScreen("freewheel")} onPresets={()=>setScreen("presets")} dark={dark} {...tp}/>}
+        {screen==="game"         &&player&&<GameBoard player={player} onBack={()=>setScreen("menu")} dark={dark} {...tp}/>}
+        {screen==="stats"        &&<StatsScreen onBack={()=>setScreen("menu")} dark={dark} {...tp}/>}
+        {screen==="freewheel"    &&<FreeWheelScreen onBack={()=>setScreen("menu")} dark={dark} {...tp}/>}
+        {screen==="presets"      &&<PresetsScreen onBack={()=>setScreen("menu")} onOpen={n=>{setPresetName(n);setScreen("preset_games");}} dark={dark} {...tp}/>}
+        {screen==="preset_games" &&presetName&&<PresetGamesScreen presetName={presetName} onBack={()=>setScreen("presets")} dark={dark} {...tp}/>}
       </div>
     </>
   );

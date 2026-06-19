@@ -1478,8 +1478,8 @@ LIST_PRESETS_RAW: dict[str, list[PresetEntry]] = {
         {
             'name': 'Гарри Поттер и Кубок огня',
             'appid': None,
-            'hltb_id': None,
-            'image': None,
+            'hltb_id': 4312,
+            'image': 'https://howlongtobeat.com/games/4312_Harry_Potter_and_the_Goblet_of_Fire.png?width=250',
             'url': None,
         },
         {
