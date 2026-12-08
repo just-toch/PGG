@@ -20,6 +20,7 @@ class GameCard(BaseModel):
     release_day: int | None
     total_reviews: int | None
     review_percent: int | None
+    hltb_id: int | None
     hltb_main: float | None
     hltb_extra: float | None
     hltb_completion: float | None
@@ -34,6 +35,7 @@ class SquareOut(BaseModel):
     column: int
     name: Any                   # индекс условия в листе games
     description: Any
+    difficulty: str             # easy / medium / hard / start
     status: str                 # closed / available / opened / in_progress / cleared
     mark: str
     current_game: dict | None   # GameCard-поля если in_progress
@@ -49,6 +51,7 @@ class PlayerOut(BaseModel):
     tokens: int
     field: list[list[SquareOut]]
     victory: bool
+    is_new: bool = False
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -58,6 +61,8 @@ class PlayerOut(BaseModel):
 class RollResult(BaseModel):
     type: str                           # auto / preset_list / preset_manual / developer_roll / ...
     rolls: list[dict]                   # [{games: [...], game_names: [...], note: ...}]
+    pre_wheel: list[dict] | None = None # для developer_roll/publisher_roll — список {name} для первого колеса
+    selected: str | None = None         # победитель первого колеса (выбранный на бэке)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -87,6 +92,9 @@ class CloseRequest(BaseModel):
 class RollRequest(BaseModel):
     row: int
     col: int
+    selected: str | None = None       # выбранный победитель первого колеса (developer/publisher)
+    selected_day: int | None = None   # для type=date: выбранный день (1–31)
+    selected_month: int | None = None # для type=date: выбранный месяц (1–12)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -94,11 +102,14 @@ class RollRequest(BaseModel):
 # ──────────────────────────────────────────────────────────────────────────────
 
 class GameRecord(BaseModel):
+    id: int = 0
     game_name: str
     review: str
     status: str        # completed / dropped / reroll / '' (in_progress)
     appid: int | None
     square_key: str = ''  # "row,col"
+    created_at: str | None = None  # момент активации клетки
+    updated_at: str | None = None  # момент завершения (completed/dropped/reroll) — используется лентой активности
 
 class PlayerStats(BaseModel):
     name: str
@@ -109,3 +120,4 @@ class PlayerStats(BaseModel):
     in_progress: list[str]      # названия игр сейчас в процессе
     records: list[GameRecord]
     field: list[list[SquareOut]] | None
+    bingo_count: int = 0

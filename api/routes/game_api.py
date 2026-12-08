@@ -3,18 +3,18 @@
 """
 from fastapi import APIRouter, Depends, HTTPException
 from api.deps_api import get_google_sheets
-from api.schemas_api import PlayerOut, RollRequest, RollResult, ActivateRequest, RerollRequest, CloseRequest, SquareOut
+from api.schemas_api import PlayerOut, RollRequest, RollResult, ActivateRequest, RerollRequest, CloseRequest
 from api.routes.players_api import _player_to_out
 from utils.gsheets import GoogleSheets
-from utils.game import activate_square, reroll_square, close_square, drop_square, check_victory, save_game, open_squares, load_game
+from utils.game import activate_square, reroll_square, close_square, drop_square, save_game, open_squares, load_game
 from utils import player_db
-from utils.db import get_games_for_roll, get_all_tags
+from utils.db import (
+    get_games_for_roll, get_all_tags, get_all_genres, get_all_languages,
+    get_all_categories, search_developers, search_publishers,
+)
 from board.square_status import CloseReason, SquareStatus
 from pydantic import BaseModel
 import json
-import sqlite3
-from pathlib import Path
-
 router = APIRouter(prefix='/game', tags=['game'])
 
 
@@ -44,14 +44,35 @@ def meta_tags() -> list[str]:
 @router.get('/meta/genres')
 def meta_genres() -> list[str]:
     """Все жанры из БД (на английском языке)."""
-    db_path = Path(__file__).parent.parent / 'games.db'
-    try:
-        with sqlite3.connect(db_path) as conn:
-            rows = conn.execute('SELECT name FROM genres_dict ORDER BY name').fetchall()
-        return [r[0] for r in rows]
-    except Exception as e:
-        print(f'[meta_genres] Ошибка: {e}')
+    return get_all_genres()
+
+
+@router.get('/meta/languages')
+def meta_languages() -> list[str]:
+    """Все языки из БД."""
+    return get_all_languages()
+
+
+@router.get('/meta/categories')
+def meta_categories() -> list[str]:
+    """Все категории Steam из БД."""
+    return get_all_categories()
+
+
+@router.get('/meta/search_developers')
+def meta_search_developers(q: str = '', limit: int = 50) -> list[str]:
+    """Поиск разработчиков по подстроке."""
+    if not q.strip():
         return []
+    return search_developers(q.strip(), limit)
+
+
+@router.get('/meta/search_publishers')
+def meta_search_publishers(q: str = '', limit: int = 50) -> list[str]:
+    """Поиск издателей по подстроке."""
+    if not q.strip():
+        return []
+    return search_publishers(q.strip(), limit)
 
 
 @router.post('/free_roll')
@@ -59,6 +80,14 @@ def free_roll(body: FreeRollRequest) -> RollResult:
     """Ролл без привязки к игроку — для FreeWheelScreen."""
     result = get_games_for_roll(body.roll_config)
     return RollResult(**result)
+
+
+@router.post('/reload_games')
+def reload_games(gs: GoogleSheets = Depends(get_google_sheets)):
+    """Перечитать лист 'games' из Google Sheets (если изменили вручную)."""
+    _ready(gs)
+    gs.reload_games()
+    return {'status': 'ok'}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -158,6 +187,18 @@ def roll(player_name: str, body: RollRequest, gs: GoogleSheets = Depends(get_goo
     except json.JSONDecodeError:
         raise HTTPException(500, 'Некорректный формат roll_config в Google Sheets')
 
+    # Если фронт уже выбрал победителя первого колеса — передаём его в конфиг
+    if body.selected:
+        roll_config['selected'] = body.selected
+        print(f'[roll] selected from frontend: {body.selected!r}')
+
+    # Для type=date — передаём выбранную дату
+    if body.selected_day is not None:
+        roll_config['selected_day'] = body.selected_day
+    if body.selected_month is not None:
+        roll_config['selected_month'] = body.selected_month
+
+    print(f'[roll] roll_config type={roll_config.get("type")}, selected={roll_config.get("selected")!r}')
     result = get_games_for_roll(roll_config)
     return RollResult(**result)
 
@@ -217,11 +258,3 @@ def close(player_name: str, body: CloseRequest, gs: GoogleSheets = Depends(get_g
         sq = player.field[body.row][body.col]
         raise HTTPException(400, f'Нельзя закрыть клетку со статусом {sq.status}')
     return _player_to_out(player)
-
-
-@router.post('/reload_games')
-def reload_games(gs: GoogleSheets = Depends(get_google_sheets)):
-    """Перечитать лист 'games' из Google Sheets (если изменили вручную)."""
-    _ready(gs)
-    gs.reload_games()
-    return {'status': 'ok'}

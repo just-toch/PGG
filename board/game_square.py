@@ -3,21 +3,22 @@ from .square_status import SquareStatus
 
 class GameSquare:
 
-    def __init__(self, column, row, name, description):
+    def __init__(self, column, row, name, description, difficulty: str = 'hard'):
         self.column = column
         self.row = row
         self.name = name
         self.description = description
+        self.difficulty = difficulty   # 'easy' / 'medium' / 'hard' / 'start'
         self.status = SquareStatus.CLOSED
         self.mark = 'x'
         self.current_game = None   # dict с полями игры пока клетка IN_PROGRESS
         self.close_reason = None   # CloseReason последнего закрытия
 
     def start_position(self):
-        self.status = SquareStatus.CLEARED
-        self.mark = '!!'
-        self.name = 0
-        self.description = 0
+        """Стартовая клетка: сразу открыта для ролла, name/description сохраняются."""
+        self.status = SquareStatus.OPENED
+        self.mark = 'o'
+        # name и description не обнуляем — нужны для roll_config
 
     def coordinates(self):
         return f'{self.row}{self.column}'
@@ -60,12 +61,17 @@ class GameSquare:
         self.close_reason = reason
         return True
 
+    def tokens_reward(self) -> int:
+        """Количество токенов за закрытие клетки (completed или drop)."""
+        return {'start': 5, 'easy': 2, 'medium': 3, 'hard': 4}.get(self.difficulty, 3)
+
     def save(self):
         return {
             'row': self.row,
             'column': self.column,
             'name': self.name,
             'description': self.description,
+            'difficulty': self.difficulty,
             'status': self.status,
             'mark': self.mark,
             'current_game': self.current_game,

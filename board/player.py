@@ -1,5 +1,4 @@
 from board.game_square import GameSquare
-from board.square_status import SquareStatus
 
 class Player:
 
@@ -29,6 +28,7 @@ class Player:
                 square = GameSquare(
                     sq['column'], sq['row'],
                     sq['name'], sq['description'],
+                    difficulty=sq.get('difficulty', 'hard'),
                 )
                 square.status = sq['status']
                 square.mark = sq['mark']
