@@ -36,7 +36,7 @@ from .presets import (
     get_list_preset_entries,
 )
 
-DB_PATH = Path(__file__).parent.parent / 'games.db'
+DB_PATH = Path(__file__).parent.parent / 'data' / 'games.db'
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Алиасы разработчиков (нестандартные имена в БД)

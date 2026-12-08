@@ -12,23 +12,39 @@ import sqlite3
 import json
 import threading
 from pathlib import Path
-
+from contextvars import ContextVar
 from board import Player, GameSquare
 
-DB_PATH = Path(__file__).parent.parent / 'pgg_players.db'
+DATA_DIR = Path(__file__).parent.parent / 'data'
+DB_PATH = DATA_DIR / 'pgg_players.db'
+
+# '2026' — запрос пришёл через /archive_2026 (ставится в main_api.py), None — обычный
+archive_year = ContextVar('archive_year', default=None)
 
 # SQLite соединения не thread-safe — используем local storage
 _local = threading.local()
 
 
-def _conn() -> sqlite3.Connection:
-    if not hasattr(_local, 'conn') or _local.conn is None:
-        _local.conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-        _local.conn.row_factory = sqlite3.Row
-        _local.conn.execute('PRAGMA journal_mode=WAL')
-        _local.conn.execute('PRAGMA foreign_keys=ON')
-    return _local.conn
+def archive_dir(year: str) -> Path:
+    return DATA_DIR / f'archive_{year}'
 
+
+def _conn() -> sqlite3.Connection:
+    year = archive_year.get()
+    attr = f'conn_{year}' if year else 'conn'
+    con = getattr(_local, attr, None)
+    if con is None:
+        if year:
+            # mode=ro: любая попытка записи падает с ошибкой
+            path = archive_dir(year) / f'pgg_{year}_players.db'
+            con = sqlite3.connect(f'{path.as_uri()}?mode=ro', uri=True, check_same_thread=False)
+        else:
+            con = sqlite3.connect(DB_PATH, check_same_thread=False)
+            con.execute('PRAGMA journal_mode=WAL')
+            con.execute('PRAGMA foreign_keys=ON')
+        con.row_factory = sqlite3.Row
+        setattr(_local, attr, con)
+    return con
 
 def init_db():
     """Создать таблицы если их нет. Вызывается при старте приложения."""
