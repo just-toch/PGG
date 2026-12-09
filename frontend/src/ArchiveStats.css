@@ -1,0 +1,80 @@
+.archive-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.5rem;
+}
+
+.archive-stats-nav { display: grid; flex: 0 0 160px; gap: 0.25rem; }
+.archive-stats-nav hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 0.35rem 0; }
+.archive-stats-nav button {
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  color: var(--text2);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.archive-stats-nav button:hover,
+.archive-stats-nav button[aria-pressed="true"] { background: var(--blue-bg); color: var(--accent); }
+.archive-stats-nav button[aria-pressed="true"] { border-left-color: var(--accent); }
+.archive-stats-count { display: block; font: 0.6rem var(--font-mono); color: var(--text3); margin-top: 0.15rem; }
+.archive-stats-content { flex: 1 1 270px; min-width: 0; }
+.archive-stats-content h1, .archive-stats-card h2 { font-family: var(--font-head); margin: 0 0 0.65rem; }
+.archive-stats-content h1 { font-size: 1.35rem; }
+.archive-stats-card h2 { font-size: 1.1rem; }
+.archive-stats-meta select {
+  max-width: 100%;
+  padding: 0.3rem 0.5rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+}
+.archive-stats-list { display: grid; gap: 0.4rem; list-style: none; margin: 0; padding: 0; }
+.archive-stats-heading { margin: 0 0 0.5rem; color: var(--text3); font: 0.62rem var(--font-mono); letter-spacing: 0.2em; text-transform: uppercase; }
+.archive-stats-card {
+  padding: 0.7rem 0.9rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+.archive-stats-card[data-status="Пройдено"] { background: color-mix(in srgb, var(--green-bg) 50%, var(--card)); }
+.archive-stats-card[data-status="Дроп"], .archive-stats-card[data-status="Дропнуто"] { background: color-mix(in srgb, var(--red-bg) 50%, var(--card)); }
+.archive-stats-card[data-status="Реролл"], .archive-stats-card[data-status="Отложено"] { background: color-mix(in srgb, var(--amber-bg) 50%, var(--card)); }
+.archive-stats-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.25rem 0.75rem; font-size: 0.88rem; }
+.archive-stats-title strong { font-weight: 500; white-space: pre-wrap; }
+.archive-stats-meta { color: var(--text2); font-size: 0.82rem; }
+.archive-stats-status { padding: 0.15rem 0.5rem; background: var(--card); border-radius: 12px; font: 0.72rem var(--font-mono); color: var(--text2); }
+.archive-stats-status[data-status="Пройдено"] { color: var(--green); }
+.archive-stats-status[data-status="Дроп"], .archive-stats-status[data-status="Дропнуто"] { color: var(--accent2); }
+.archive-stats-status[data-status="Реролл"], .archive-stats-status[data-status="Отложено"] { color: var(--amber); }
+.archive-stats-card p { margin: 0.35rem 0 0; white-space: pre-wrap; }
+.archive-stats-card .archive-stats-review { font-size: 0.82rem; line-height: 1.55; padding: 0.3rem 0.5rem; background: rgba(0,0,0,0.04); border-radius: 4px; }
+.archive-stats-card a { color: var(--accent); }
+.archive-stats-link {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  color: var(--accent);
+  background: var(--blue-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+.archive-stats-card > .archive-stats-link { margin-top: 0.35rem; }
+@media (max-width: 550px) {
+  .archive-stats-nav { flex: 1 0 100%; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+  .archive-stats-nav hr { grid-column: 1 / -1; }
+}

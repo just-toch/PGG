@@ -1,0 +1,45 @@
+.pgg2-map {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.pgg2-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  width: min(100%, 300px);
+}
+
+.pgg2-grid button {
+  aspect-ratio: 1;
+  padding: 0;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  font: 600 0.9rem var(--font-mono);
+  cursor: pointer;
+}
+
+.pgg2-grid .pgg2-start-cell { grid-column: 1 / -1; aspect-ratio: auto; min-height: 2rem; }
+
+.pgg2-grid button:hover, .pgg2-grid button[aria-pressed="true"] {
+  background: var(--blue-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pgg2-map .archive-stats-card { flex: 1 1 220px; min-width: 0; }
+.pgg2-player-map { margin-bottom: 1rem; }
+.pgg2-map-legend { display: flex; flex-wrap: wrap; gap: 0.45rem 0.8rem; margin: 0.25rem 0 0.65rem; padding: 0; list-style: none; color: var(--text2); font-size: 0.85rem; }
+.pgg2-map-legend li { display: flex; align-items: center; gap: 0.3rem; }
+.pgg2-map-legend span { width: 0.85rem; height: 0.85rem; border-radius: 0.2rem; }
+.pgg2-player-map [data-outcome="completed"] { background: var(--green-bg); color: var(--green); border: 1px solid var(--green); }
+.pgg2-player-map [data-outcome="dropped"] { background: var(--red-bg); color: var(--accent2); border: 1px solid var(--accent2); }
+.pgg2-player-map [data-outcome="mixed"] { background: linear-gradient(135deg, var(--green-bg) 50%, var(--red-bg) 50%); border: 1px solid var(--amber); }
+.pgg2-player-map [data-outcome="other"] { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber); }
+.pgg2-grid button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pgg2-cell-games { display: grid; gap: 0.4rem; margin: 0.75rem 0 0; padding-inline-start: 1.15rem; }
+.pgg2-cell-games a { display: inline; margin: 0; white-space: pre-wrap; }

@@ -59,6 +59,13 @@ export const css = `
   input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
   input[type=range]::-moz-range-thumb{width:16px;height:16px;border:none;border-radius:50%;background:var(--accent);cursor:pointer}
   @keyframes fadeUp{from{transform:translateY(14px);opacity:0}to{transform:translateY(0);opacity:1}}
+  .page-enter{animation:fadeUp .4s ease}
+  .page-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);align-items:center;gap:.5rem;padding:1rem 2rem;min-height:4.75rem}
+  .page-header-start,.page-header-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+  .page-header-actions{justify-content:flex-end}
+  .page-header-title{font-family:var(--font-head);font-size:1.3rem;font-weight:600;text-align:center;overflow-wrap:anywhere}
+  @media (max-width:600px){.page-header{padding:.75rem 1rem;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr)}}
+  @media (prefers-reduced-motion:reduce){.page-enter{animation:none}}
   @keyframes fadeIn{from{opacity:0}to{opacity:1}}
   @keyframes spin{to{transform:rotate(360deg)}}
   @keyframes softPulse{0%,100%{opacity:1}50%{opacity:0.5}}
@@ -341,7 +348,7 @@ export function LoginScreen({onAuth, theme}) {
 
   return (
     <div style={{
-      minHeight:"100vh", display:"flex", alignItems:"center", justifyContent:"center",
+      flex:1, display:"flex", alignItems:"center", justifyContent:"center",
       background: SW ? "transparent" : "var(--bg)",
       padding: "1.5rem",
     }}>

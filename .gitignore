@@ -4,3 +4,7 @@
 *__pycache__/
 .DS_Store
 *.json
+/data/pgg1/*.csv
+/data/pgg2/*.csv
+/data/pgg3/*.csv
+/data/sgg/*.csv

@@ -1,5 +1,6 @@
+import PageHeader from "./PageHeader";
 import { useState, useEffect, useRef } from "react";
-import { SettingsBtnInHeader, Btn } from "./shared";
+import { Btn } from "./shared";
 
 const API = "http://127.0.0.1:8000/archive_2026";
 
@@ -50,25 +51,6 @@ function Loader() {
     <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"var(--bg)"}}>
       <div style={{width:"28px",height:"28px",border:"2px solid var(--border)",borderTop:"2px solid var(--accent)",borderRadius:"50%",animation:"spin .75s linear infinite"}}/>
     </div>
-  );
-}
-
-// ─── BackBtn — единая кнопка «Назад» для всех экранов ────────────────────────
-function BackBtn({onClick, label="← Назад", synthwave}) {
-  const sw = synthwave;
-  return (
-    <button onClick={onClick}
-      style={{background:sw?"rgba(5,0,20,0.7)":"var(--card)",
-        border:"1px solid var(--border2)", borderRadius:"var(--radius)",
-        padding:"0.4rem 0.85rem", fontSize:"0.82rem",
-        color:"var(--text)", cursor:"pointer",
-        fontFamily:sw?"'Share Tech Mono',monospace":"var(--font-body)",
-        boxShadow:sw?"0 0 10px rgba(180,0,255,0.3)":"none",
-        transition:"all .15s"}}
-      onMouseEnter={e=>{e.currentTarget.style.borderColor="var(--accent)";e.currentTarget.style.color="var(--accent)";}}
-      onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--border2)";e.currentTarget.style.color="var(--text)";}}>
-      {label}
-    </button>
   );
 }
 
@@ -1672,8 +1654,8 @@ function FreeWheelScreen({onBack, dark, theme, setTheme, settings, updateSetting
     function measure() {
       if (!containerRef.current) return;
       const {width, height} = containerRef.current.getBoundingClientRect();
-      // Шапка ~52px + SpinButton+bar+hint ~115px + padding ~20px = ~187px
-      const availH = height - 187;
+      const headerHeight = containerRef.current.querySelector("header")?.offsetHeight ?? 76;
+      const availH = height - headerHeight - 135;
       // Левая (220) + правая (360) + отступы (20)
       const availW = width - 600;
       setSvgSize(Math.max(180, Math.min(availW, availH, 660)));
@@ -1863,12 +1845,8 @@ function FreeWheelScreen({onBack, dark, theme, setTheme, settings, updateSetting
       <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"stretch",
         overflow:"hidden",position:"relative",isolation:"isolate",zIndex:1}}>
 
-        {/* Шапка */}
-        <div style={{flexShrink:0,padding:"0.75rem 1.25rem",
-          display:"flex",alignItems:"center",justifyContent:"space-between",zIndex:10}}>
-          <div style={{display:"flex",flexDirection:"column",gap:"0.3rem",alignItems:"flex-start"}}>
-            <BackBtn onClick={onBack} synthwave={SW}/>
-            <button onClick={()=>setLeftPanelOpen(v=>!v)} title={leftPanelOpen?"Скрыть список":"Показать список"}
+        <PageHeader title="Колесо" onBack={onBack} theme={theme} setTheme={setTheme} settings={settings} updateSettings={updateSettings}
+          start={<button onClick={()=>setLeftPanelOpen(v=>!v)} title={leftPanelOpen?"Скрыть список":"Показать список"}
               style={{background:SW?"rgba(5,0,20,0.7)":"var(--card)",border:BORDER,borderRadius:"var(--radius)",
                 padding:"0.25rem 0.65rem",fontSize:"0.72rem",color:"var(--text)",cursor:"pointer",
                 fontFamily:SW?"'Share Tech Mono',monospace":"var(--font-body)",lineHeight:1,boxShadow:SW?"0 0 10px rgba(180,0,255,0.3)":"none",
@@ -1876,16 +1854,13 @@ function FreeWheelScreen({onBack, dark, theme, setTheme, settings, updateSetting
               onMouseEnter={e=>{e.currentTarget.style.borderColor="var(--accent)";e.currentTarget.style.color="var(--accent)";}}
               onMouseLeave={e=>{e.currentTarget.style.borderColor=BORDER.replace("1px solid ","");e.currentTarget.style.color="var(--text)";}}>
               {leftPanelOpen ? "◀ Список" : "Список ▶"}
-            </button>
-          </div>
-          <div style={{display:"flex",gap:"0.5rem",alignItems:"center"}}>
-            {pureRandom && (
+            </button>}
+          actions={<>{pureRandom && (
               <span style={{fontFamily:"var(--font-mono)",fontSize:"0.6rem",color:"var(--amber)",
                 background:"var(--amber-bg)",padding:"0.2rem 0.55rem",borderRadius:"10px"}}>
                 чистый рандом
               </span>
             )}
-            <SettingsBtnInHeader settings={settings} updateSettings={updateSettings} theme={theme} setTheme={setTheme}/>
             <button onClick={()=>setFiltersOpen(true)}
               style={{display:"flex",alignItems:"center",gap:"0.45rem",
                 background:SW?"rgba(5,0,20,0.7)":"var(--card)",border:`1px solid ${activeFilterCount>0?"var(--accent)":"var(--border)"}`,
@@ -1900,9 +1875,7 @@ function FreeWheelScreen({onBack, dark, theme, setTheme, settings, updateSetting
                   {activeFilterCount}
                 </span>
               )}
-            </button>
-          </div>
-        </div>
+            </button></>}/>
 
         {/* Область колеса — занимает всё оставшееся место */}
         <div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",overflow:"hidden",padding:"0.5rem"}}>
@@ -2356,7 +2329,6 @@ function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) 
       .catch(()=>{});
   },[view]);
 
-  if (loading) return <Loader/>;
   const p = typeof view === "number" ? stats[view] : null;
   const sIcon  =s=>s==="completed"?"✓":s==="dropped"?"✗":s===""?"▶":"↺";
   const sColor =s=>s==="completed"?"var(--green)":s==="dropped"?"var(--accent2)":s===""?"var(--accent)":"var(--amber)";
@@ -2381,17 +2353,10 @@ function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) 
   }
 
   return (
-    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column",animation:"fadeUp .4s ease"}}>
-      <div style={{background:"var(--card)",borderBottom:"1px solid var(--border)",boxShadow:"var(--shadow)"}}>
-        <div className="wrap" style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1rem 2rem"}}>
-          <BackBtn onClick={onBack} label="← Меню"/>
-          <div style={{fontFamily:"var(--font-head)",fontSize:"1.3rem",fontWeight:600}}>Статистика</div>
-          <div style={{display:"flex",gap:"0.5rem"}}>
-            <SettingsBtnInHeader settings={settings} updateSettings={updateSettings} theme={theme} setTheme={setTheme}/>
-          </div>
-        </div>
-      </div>
-      <div style={{flex:1,overflowY:"auto"}}>
+    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column"}}>
+      <PageHeader title="Статистика" onBack={onBack} backLabel="← Меню" theme={theme} setTheme={setTheme} settings={settings} updateSettings={updateSettings}/>
+
+      {loading ? <Loader/> : <div className="page-enter" style={{flex:1,overflowY:"auto"}}>
         <div className="wrap" style={{padding:"1.5rem 2rem",display:"flex",gap:"1.5rem",alignItems:"flex-start"}}>
           {/* Players */}
           <div style={{flex:"0 0 160px",display:"flex",flexDirection:"column",gap:"0.25rem"}}>
@@ -2546,7 +2511,7 @@ function StatsScreen({onBack, dark, theme, setTheme, settings, updateSettings}) 
             ):<div style={{color:"var(--text3)",fontSize:"0.85rem"}}>Выбери игрока слева</div>}
           </div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -2577,20 +2542,11 @@ function PresetsScreen({onBack, onOpen, dark, theme, setTheme, settings, updateS
   const BORDER     = SW ? "1px solid rgba(180,0,255,0.35)" : "1px solid var(--border)";
 
   return (
-    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column",animation:"fadeUp .4s ease"}}>
-      {/* Шапка */}
-      <div style={{background:"var(--card)",borderBottom:"1px solid var(--border)",boxShadow:"var(--shadow)",flexShrink:0}}>
-        <div className="wrap" style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1rem 2rem"}}>
-          <BackBtn onClick={onBack} synthwave={SW}/>
-          <div style={{fontFamily:"var(--font-head)",fontSize:"1.3rem",fontWeight:600,color:SW?"var(--accent)":"var(--text)"}}>
-            Пресеты
-          </div>
-          <SettingsBtnInHeader settings={settings} updateSettings={updateSettings} theme={theme} setTheme={setTheme}/>
-        </div>
-      </div>
+    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column"}}>
+      <PageHeader title="Пресеты" onBack={onBack} theme={theme} setTheme={setTheme} settings={settings} updateSettings={updateSettings}/>
 
       {/* Грид пресетов */}
-      <div style={{flex:1,overflowY:"auto"}}>
+      <div className="page-enter" style={{flex:1,overflowY:"auto"}}>
         <div className="wrap" style={{padding:"1.75rem 2rem"}}>
           <div style={{
             fontFamily:"var(--font-mono)",fontSize:"0.6rem",letterSpacing:"0.22em",
@@ -2717,36 +2673,17 @@ function PresetGamesScreen({presetName, onBack, dark, theme, setTheme, settings,
     : items;
 
   return (
-    <div style={{height:"100vh",display:"flex",flexDirection:"column",background:SW?"transparent":"var(--bg)",position:"relative",animation:"fadeUp .3s ease"}}>
+    <div style={{height:"100vh",display:"flex",flexDirection:"column",background:SW?"transparent":"var(--bg)",position:"relative"}}>
 
-      {/* Шапка */}
-      <div style={{flexShrink:0,padding:"0.75rem 1.25rem",borderBottom:BORDER,
-        background:panelBg,backdropFilter:SW?"blur(12px)":"none",
-        display:"flex",alignItems:"center",justifyContent:"space-between",zIndex:10}}>
-        <div style={{display:"flex",alignItems:"center",gap:"0.75rem",minWidth:0,flex:1}}>
-          <BackBtn onClick={onBack} synthwave={SW}/>
-          <div style={{display:"flex",alignItems:"center",gap:"0.5rem",minWidth:0}}>
-            <span style={{fontSize:"1.1rem",flexShrink:0}}>{meta.emoji}</span>
-            <div style={{
-              fontFamily: SW ? "'Share Tech Mono',monospace" : "var(--font-head)",
-              fontSize:"0.95rem",fontWeight:700,
-              color:accentColor,
-              overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",
-            }}>{presetName}</div>
-          </div>
-        </div>
-        <div style={{display:"flex",gap:"0.5rem",alignItems:"center",flexShrink:0}}>
-          {!loading && (
-            <span style={{fontFamily:"var(--font-mono)",fontSize:"0.65rem",color:"var(--text3)"}}>
-              Количество игр: {filtered.length}{filtered.length !== items.length ? `/${items.length}` : ""}
-            </span>
-          )}
-          <SettingsBtnInHeader settings={settings} updateSettings={updateSettings} theme={theme} setTheme={setTheme}/>
-        </div>
-      </div>
+      <PageHeader title={<>{meta.emoji} {presetName}</>} onBack={onBack} theme={theme} setTheme={setTheme} settings={settings} updateSettings={updateSettings}
+        actions={!loading && (
+          <span style={{fontFamily:"var(--font-mono)",fontSize:"0.65rem",color:"var(--text3)"}}>
+            Количество игр: {filtered.length}{filtered.length !== items.length ? `/${items.length}` : ""}
+          </span>
+        )}/>
 
       {/* Трёхколоночный body */}
-      <div style={{flex:1,minHeight:0,display:"flex",overflow:"hidden"}}>
+      <div className="page-enter" style={{flex:1,minHeight:0,display:"flex",overflow:"hidden"}}>
 
         {/* Левый столбец — заглушка (зеркало правой панели) */}
         <div style={{width:PANEL_W,flexShrink:0,borderRight:BORDER,background:panelBg,
@@ -3031,15 +2968,9 @@ function ArchiveMenu({onExit, onPlayer, onStats, onWheel, onPresets, theme, setT
   }
 
   return (
-    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column",animation:"fadeUp .4s ease"}}>
-      <div style={{background:"var(--card)",borderBottom:"1px solid var(--border)",boxShadow:"var(--shadow)"}}>
-        <div className="wrap" style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1rem 2rem"}}>
-          <BackBtn onClick={onExit} label="← Архив"/>
-          <div style={{fontFamily:"var(--font-head)",fontSize:"1.3rem",fontWeight:600}}>ПГГ 2026</div>
-          <SettingsBtnInHeader settings={settings} updateSettings={updateSettings} theme={theme} setTheme={setTheme}/>
-        </div>
-      </div>
-      <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"2rem"}}>
+    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column"}}>
+      <PageHeader title="PGG 2026" onBack={onExit} backLabel="← Архив" theme={theme} setTheme={setTheme} settings={settings} updateSettings={updateSettings}/>
+      <div className="page-enter" style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"2rem"}}>
         <div style={{width:"100%",maxWidth:"380px",display:"flex",flexDirection:"column",gap:"1.25rem"}}>
           <div>
             <div style={{fontFamily:"var(--font-mono)",fontSize:"0.62rem",color:"var(--text3)",letterSpacing:"0.2em",marginBottom:"0.6rem"}}>ИГРОКИ</div>
@@ -3081,20 +3012,14 @@ function ArchiveBoard({player, onBack, dark, theme, setTheme, settings, updateSe
   },[player.name]);
 
   return (
-    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column",animation:"fadeUp .4s ease"}}>
-      <div style={{background:"var(--card)",borderBottom:"1px solid var(--border)",boxShadow:"var(--shadow)"}}>
-        <div className="wrap" style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"1rem 2rem"}}>
-          <BackBtn onClick={onBack} label="← ПГГ 2026"/>
-          <div style={{fontFamily:"var(--font-head)",fontSize:"1.3rem",fontWeight:600,color:dark?"var(--accent)":"var(--text)"}}>{player.name}</div>
-          <div style={{display:"flex",alignItems:"center",gap:"0.75rem"}}>
-            <div style={{fontFamily:"var(--font-mono)",fontSize:"0.8rem",color:"var(--amber)",background:"var(--amber-bg)",padding:"0.3rem 0.75rem",borderRadius:"20px"}}>◆ {player.tokens}</div>
-            <HelpBtnInHeader/>
-            <SettingsBtnInHeader settings={settings} updateSettings={updateSettings} theme={theme} setTheme={setTheme}/>
-          </div>
-        </div>
-      </div>
+    <div style={{minHeight:"100vh",display:"flex",flexDirection:"column"}}>
+      <PageHeader title={player.name} onBack={onBack} backLabel="← PGG 2026" theme={theme} setTheme={setTheme} settings={settings} updateSettings={updateSettings}
+        actions={<>
+          <div style={{fontFamily:"var(--font-mono)",fontSize:"0.8rem",color:"var(--amber)",background:"var(--amber-bg)",padding:"0.3rem 0.75rem",borderRadius:"20px"}}>◆ {player.tokens}</div>
+          <HelpBtnInHeader/>
+        </>}/>
 
-      <div className="wrap" style={{padding:"1.5rem 2rem",display:"flex",gap:"2rem",alignItems:"flex-start"}}>
+      <div className="wrap page-enter" style={{padding:"1.5rem 2rem",display:"flex",gap:"2rem",alignItems:"flex-start"}}>
         <div style={{flex:"0 0 auto"}}>
           {player.victory && (
             <div style={{marginBottom:"1rem",padding:"0.7rem 1rem",background:"var(--green-bg)",border:"1px solid var(--green)",borderRadius:"var(--radius)",color:"var(--green)",fontWeight:600,textAlign:"center"}}>🎉 Бинго! Победа!</div>
